@@ -44,6 +44,24 @@ test('valida la firma del contenido de los archivos permitidos', () => {
   );
 });
 
+test('valida la firma de DOC y DOCX y rechaza archivos sin contenido', () => {
+  const doc = Buffer.from('D0CF11E0A1B11AE1', 'hex');
+  const docx = Buffer.from('504B0304', 'hex');
+  const tipoDocx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+  assert.equal(validarContenidoCV({ mimetype: 'application/msword', buffer: doc }), true);
+  assert.equal(validarContenidoCV({ mimetype: 'application/msword', buffer: docx }), false);
+  assert.equal(validarContenidoCV({ mimetype: tipoDocx, buffer: docx }), true);
+  assert.equal(validarContenidoCV({ mimetype: tipoDocx, buffer: Buffer.from('%PDF-') }), false);
+  assert.equal(validarContenidoCV({ mimetype: 'application/pdf' }), false);
+  assert.equal(validarContenidoCV(undefined), false);
+});
+
+test('rechaza rutas vacías o que no son texto', () => {
+  assert.throws(() => obtenerRutaCV(''), /no es válida/);
+  assert.throws(() => obtenerRutaCV(null), /no es válida/);
+});
+
 test.after(async () => {
   await rm(directorioTemporal, { recursive: true, force: true });
 });

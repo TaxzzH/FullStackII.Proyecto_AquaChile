@@ -188,4 +188,21 @@ A continuación se explican los componentes fundamentales de la arquitectura:
 
 Los archivos no se sirven como contenido estático. Con Google Drive configurado los CV quedan en Drive, lo que sirve también en plataformas con disco efímero. Sin Drive, configura `UPLOADS_DIR` como un directorio privado persistente y excluido de Git.
 
-Las pruebas de backend se ejecutan con `npm test`.
+## Pruebas y cobertura
+
+```bash
+npm test          # ejecuta las pruebas (node --test)
+npm run coverage  # pruebas + reporte de cobertura; falla si líneas, ramas o funciones bajan de 85 %
+```
+
+Las pruebas no necesitan Laragon, Google ni Gemini. `src/testing/apoyo/entorno.js` reemplaza MySQL por una base de datos falsa en memoria y vacía las credenciales del `.env`, así ninguna prueba sube archivos a Drive ni gasta cuota de Gemini. Los controladores se prueban llamándolos directamente con peticiones simuladas: validaciones, permisos por rol, transacciones (commit y rollback), errores de MySQL y limpieza del CV si una postulación falla.
+
+| Archivo de prueba | Qué cubre |
+| :--- | :--- |
+| `db.test.js` | Creación de tablas, siembra de datos y contraseñas cifradas con bcrypt |
+| `controladores.test.js` | Login JWT, middlewares de token y rol, descarga de CV y asistente de IA |
+| `ofertas.test.js` | Portal público y administración de ofertas |
+| `postulaciones.test.js` | Postulación con CV, candidatos, solicitudes, evaluación, estadísticas y reset |
+| `app.test.js` | Health check, 404, CORS y arranque del servidor |
+| `archivoCV.test.js`, `googleDrive.test.js` | Almacenamiento de CV en disco y en Google Drive |
+| `ia.test.js`, `openapi.test.js`, `rutasOfertas.test.js` | Gemini, documentación Swagger y rutas protegidas |

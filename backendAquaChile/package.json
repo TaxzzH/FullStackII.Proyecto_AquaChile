@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node src/app.js",
     "dev": "nodemon src/app.js",
-    "test": "node --test"
+    "test": "node --test",
+    "coverage": "node --test --experimental-test-coverage --test-coverage-exclude=\"src/testing/**\" --test-coverage-lines=85 --test-coverage-branches=85 --test-coverage-functions=85"
   },
   "keywords": [],
   "dependencies": {

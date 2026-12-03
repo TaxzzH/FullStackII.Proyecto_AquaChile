@@ -1,5 +1,7 @@
 import express from 'express';
 import cors from 'cors';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import 'dotenv/config';
 import { initDB } from './config/db.js';
 import { montarSwagger } from './docs/swagger.js';
@@ -43,7 +45,7 @@ app.use((req, res) => {
 });
 
 // 5. Inicializar base de datos MySQL y arrancar el servidor
-const startServer = async () => {
+export const startServer = async () => {
   try {
     await initDB();
     app.listen(PORT, () => {
@@ -57,4 +59,8 @@ const startServer = async () => {
   }
 };
 
-startServer();
+export default app;
+
+// Arranca solo con `node src/app.js` (npm start / npm run dev); las pruebas importan la app sin levantarla
+const esArchivoPrincipal = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (esArchivoPrincipal) startServer();
