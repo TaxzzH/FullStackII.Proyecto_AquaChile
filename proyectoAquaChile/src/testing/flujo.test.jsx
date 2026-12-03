@@ -8,7 +8,7 @@ import { obtenerCandidatos, obtenerSolicitudes } from './apiFalsa';
 vi.mock('../services/api', () => import('./apiFalsa'));
 
 const ingresar = async (nombre) => {
-  await userEvent.selectOptions(await screen.findByLabelText('Usuario de prueba'), nombre);
+  await userEvent.click(await screen.findByRole('button', { name: nombre }));
   await userEvent.click(screen.getByRole('button', { name: 'Ingresar' }));
 };
 

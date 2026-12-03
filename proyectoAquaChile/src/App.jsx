@@ -23,8 +23,8 @@ function Contenido() {
   // El formulario público se muestra limpio, sin la barra del sistema interno
   const esFormularioPublico = pathname.toLowerCase() === "/rellenarnuevoformulario";
 
-  const handleIngresar = (elegido) => {
-    iniciarSesion(elegido);
+  const handleIngresar = ({ usuario: elegido, token }) => {
+    iniciarSesion(elegido, token);
     setUsuario(elegido);
   };
 

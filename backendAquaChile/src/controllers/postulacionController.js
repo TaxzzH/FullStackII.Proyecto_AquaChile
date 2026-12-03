@@ -148,12 +148,20 @@ export const actualizarCandidato = async (req, res) => {
 export const obtenerSolicitudes = async (req, res) => {
   try {
     const { estado } = req.query;
+    const condiciones = [];
     const params = [];
     let query = SELECT_SOLICITUD;
 
     if (estado) {
-      query += ' WHERE s.estado = ?';
+      condiciones.push('s.estado = ?');
       params.push(estado);
+    }
+    if (req.usuario?.rol === 'Evaluador') {
+      condiciones.push('s.evaluador = ?');
+      params.push(req.usuario.nombre);
+    }
+    if (condiciones.length > 0) {
+      query += ` WHERE ${condiciones.join(' AND ')}`;
     }
     query += ' ORDER BY s.id DESC';
 
@@ -169,6 +177,9 @@ export const obtenerSolicitud = async (req, res) => {
   try {
     const [filas] = await getPool().query(`${SELECT_SOLICITUD} WHERE s.id = ?`, [req.params.id]);
     if (filas.length === 0) return res.status(404).json({ error: 'Solicitud no encontrada.' });
+    if (req.usuario?.rol === 'Evaluador' && filas[0].evaluador !== req.usuario.nombre) {
+      return res.status(403).json({ error: 'Solo puedes consultar solicitudes asignadas a ti.' });
+    }
 
     return res.json(filas[0]);
   } catch (error) {
@@ -210,6 +221,14 @@ export const iniciarEvaluacion = async (req, res) => {
     const { id } = req.params;
     const pool = getPool();
 
+    const [existentes] = await pool.query('SELECT estado, evaluador FROM solicitudes WHERE id = ?', [id]);
+    if (existentes.length === 0) {
+      return res.status(404).json({ error: 'Solicitud no encontrada.' });
+    }
+    if (req.usuario?.rol === 'Evaluador' && existentes[0].evaluador !== req.usuario.nombre) {
+      return res.status(403).json({ error: 'Solo el evaluador asignado puede iniciar esta evaluación.' });
+    }
+
     // Solo una solicitud Pendiente puede iniciarse: así una finalizada no vuelve atrás
     const [resultado] = await pool.query(
       "UPDATE solicitudes SET estado = 'En proceso' WHERE id = ? AND estado = 'Pendiente'",
@@ -217,10 +236,7 @@ export const iniciarEvaluacion = async (req, res) => {
     );
 
     if (resultado.affectedRows === 0) {
-      const [filas] = await pool.query('SELECT estado FROM solicitudes WHERE id = ?', [id]);
-      return filas.length === 0
-        ? res.status(404).json({ error: 'Solicitud no encontrada.' })
-        : res.status(409).json({ error: `La solicitud ya está en estado "${filas[0].estado}".` });
+      return res.status(409).json({ error: `La solicitud ya está en estado "${existentes[0].estado}".` });
     }
 
     return res.json({ success: true, mensaje: 'Evaluación iniciada exitosamente.' });
@@ -256,10 +272,13 @@ export const evaluarSolicitud = async (req, res) => {
 
     const pool = getPool();
     const [filas] = await pool.query(
-      "SELECT DATE_FORMAT(fechaSolicitud, '%Y-%m-%d') AS fechaSolicitud FROM solicitudes WHERE id = ?",
+      "SELECT DATE_FORMAT(fechaSolicitud, '%Y-%m-%d') AS fechaSolicitud, evaluador FROM solicitudes WHERE id = ?",
       [id]
     );
     if (filas.length === 0) return res.status(404).json({ error: 'Solicitud no encontrada.' });
+    if (req.usuario?.rol === 'Evaluador' && filas[0].evaluador !== req.usuario.nombre) {
+      return res.status(403).json({ error: 'Solo el evaluador asignado puede evaluar esta solicitud.' });
+    }
     if (fechaEvaluacion < filas[0].fechaSolicitud) {
       return res.status(400).json({ error: 'La fecha de evaluación no puede ser anterior a la solicitud.' });
     }

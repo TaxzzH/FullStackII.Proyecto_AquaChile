@@ -51,19 +51,20 @@ describe('EstadoCarga', () => {
 });
 
 describe('FormularioIngreso', () => {
-  const usuarios = [{ id: 2, nombre: 'Sofía Lagos', rol: 'Analista' }];
+  const usuarios = [{ id: 2, nombre: 'Sofía Lagos', correo: 'sofia@aquachile.cl', rol: 'Analista' }];
 
-  test('muestra un error sin usuario y entrega el usuario elegido', async () => {
+  test('muestra errores si faltan datos y entrega correo y contraseña válidos', async () => {
     const onIngresar = vi.fn();
     render(<FormularioIngreso usuarios={usuarios} onIngresar={onIngresar} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Ingresar' }));
-    expect(screen.getByText('Selecciona un usuario para ingresar.')).toBeTruthy();
+    expect(screen.getByText('Ingresa tu correo electrónico.')).toBeTruthy();
+    expect(screen.getByText('Ingresa tu contraseña.')).toBeTruthy();
     expect(onIngresar).not.toHaveBeenCalled();
 
-    await userEvent.selectOptions(screen.getByLabelText('Usuario de prueba'), 'Sofía Lagos (Analista)');
+    await userEvent.click(screen.getByRole('button', { name: 'Sofía Lagos (Analista)' }));
     await userEvent.click(screen.getByRole('button', { name: 'Ingresar' }));
-    expect(onIngresar).toHaveBeenCalledWith(usuarios[0]);
+    expect(onIngresar).toHaveBeenCalledWith({ correo: 'sofia@aquachile.cl', password: 'AquaChile2026!' });
   });
 });
 

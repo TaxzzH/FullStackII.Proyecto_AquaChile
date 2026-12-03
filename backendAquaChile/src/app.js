@@ -7,11 +7,16 @@ import apiRouter from './routes/api.js';
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+const origenesPermitidos = (process.env.CORS_ORIGIN || '*')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
 // 1. Middlewares globales
-// CORS permite que el frontend de React (localhost:5173) consuma esta API sin ser bloqueado
+// CORS permite que el frontend de React (local o desplegado) consuma esta API
 app.use(
   cors({
-    origin: '*', // En desarrollo permitimos cualquier origen o frontend local
+    origin: origenesPermitidos.includes('*') ? '*' : origenesPermitidos,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   })

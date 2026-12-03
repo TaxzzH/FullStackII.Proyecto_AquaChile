@@ -1,10 +1,28 @@
+import { useState } from 'react';
 import { Card, Col, Container, Row } from 'react-bootstrap';
 import { Navigate } from 'react-router-dom';
 import FormularioIngreso from '../components/organisms/FormularioIngreso';
 import { usuarios } from '../data/catalogos';
+import { iniciarSesionApi } from '../services/api';
 
 function Login({ usuario, onIngresar }) {
+  const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState('');
+
   if (usuario) return <Navigate to="/" replace />;
+
+  const handleSubmit = async ({ correo, password }) => {
+    setCargando(true);
+    setError('');
+    try {
+      const sesion = await iniciarSesionApi(correo, password);
+      onIngresar(sesion);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setCargando(false);
+    }
+  };
 
   return (
     <Container className="mt-5">
@@ -14,9 +32,14 @@ function Login({ usuario, onIngresar }) {
             <Card.Body>
               <h1 className="h4 mb-2">Ingreso al sistema</h1>
               <p className="text-body-secondary">
-                Prototipo académico con usuarios ficticios. Elige uno para ver lo que permite su rol.
+                Acceso interno autenticado con JWT para el equipo de Reclutamiento y Selección.
               </p>
-              <FormularioIngreso usuarios={usuarios} onIngresar={onIngresar} />
+              <FormularioIngreso
+                usuarios={usuarios}
+                cargando={cargando}
+                errorServidor={error}
+                onIngresar={handleSubmit}
+              />
             </Card.Body>
           </Card>
         </Col>

@@ -1,3 +1,5 @@
+import { usuarios } from '../data/catalogos';
+
 // Mock de services/api: las pruebas de pantallas usan estos datos en memoria, sin backend ni MySQL
 const CANDIDATOS = [
   { id: 1, nombre: 'María González', correo: 'mgonzalez@ejemplo.cl', telefono: '+56 9 1234 5678', cargo: 'Operador de Planta', familiaCargo: 'Operaciones' },
@@ -103,6 +105,15 @@ export const obtenerEstadisticas = () =>
       total: solicitudes.length,
     };
   });
+
+export const iniciarSesionApi = (correo, password) =>
+  responder(() => {
+    const u = usuarios.find((x) => x.correo === correo);
+    if (!u || password !== 'AquaChile2026!') throw new Error('Credenciales inválidas.');
+    return { token: `jwt-falso-${u.id}`, usuario: u };
+  });
+
+export const obtenerPerfil = () => responder(() => ({ usuario: usuarios[0] }));
 
 export const resetearDatosBD = () =>
   responder(() => {

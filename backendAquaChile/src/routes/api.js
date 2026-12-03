@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { login, perfil } from '../controllers/authController.js';
 import {
   actualizarCandidato,
   crearCandidato,
@@ -12,26 +13,31 @@ import {
   obtenerSolicitudes,
   resetearDatos,
 } from '../controllers/postulacionController.js';
+import { autenticarJWT, requerirRol } from '../middlewares/authMiddleware.js';
 
 const router = Router();
+
+// Autenticación JWT (público: login; protegido: perfil)
+router.post('/auth/login', login);
+router.get('/auth/me', autenticarJWT, perfil);
 
 // Formulario público: guarda un candidato nuevo y su solicitud "Pendiente"
 router.post('/postulaciones', crearPostulacion);
 
-// Candidatos
-router.get('/candidatos', obtenerCandidatos);
-router.post('/candidatos', crearCandidato);
-router.put('/candidatos/:id', actualizarCandidato);
+// Candidatos (protegido por JWT y rol)
+router.get('/candidatos', autenticarJWT, obtenerCandidatos);
+router.post('/candidatos', autenticarJWT, requerirRol('Administrador', 'Analista'), crearCandidato);
+router.put('/candidatos/:id', autenticarJWT, requerirRol('Administrador', 'Analista'), actualizarCandidato);
 
 // Solicitudes y evaluaciones (GET /solicitudes admite ?estado=En proceso)
-router.get('/solicitudes', obtenerSolicitudes);
-router.post('/solicitudes', crearSolicitud);
-router.get('/solicitudes/:id', obtenerSolicitud);
-router.patch('/solicitudes/:id/iniciar', iniciarEvaluacion);
-router.patch('/solicitudes/:id/evaluar', evaluarSolicitud);
+router.get('/solicitudes', autenticarJWT, obtenerSolicitudes);
+router.post('/solicitudes', autenticarJWT, requerirRol('Administrador', 'Analista'), crearSolicitud);
+router.get('/solicitudes/:id', autenticarJWT, obtenerSolicitud);
+router.patch('/solicitudes/:id/iniciar', autenticarJWT, requerirRol('Administrador', 'Evaluador'), iniciarEvaluacion);
+router.patch('/solicitudes/:id/evaluar', autenticarJWT, requerirRol('Administrador', 'Evaluador'), evaluarSolicitud);
 
 // Dashboard y datos de prueba
-router.get('/estadisticas', obtenerEstadisticas);
-router.post('/reset', resetearDatos);
+router.get('/estadisticas', autenticarJWT, obtenerEstadisticas);
+router.post('/reset', autenticarJWT, requerirRol('Administrador'), resetearDatos);
 
 export default router;

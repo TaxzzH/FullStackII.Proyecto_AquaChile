@@ -1,36 +1,85 @@
 import { useState } from 'react';
-import { Button, Form } from 'react-bootstrap';
-import CampoFormulario from '../molecules/CampoFormulario';
+import { Alert, Button, Form } from 'react-bootstrap';
 import { validarIngreso } from '../../utils/validaciones';
 
-function FormularioIngreso({ usuarios, onIngresar }) {
-  const [usuarioId, setUsuarioId] = useState('');
+function FormularioIngreso({ usuarios = [], cargando = false, errorServidor = '', onIngresar }) {
+  const [correo, setCorreo] = useState('');
+  const [password, setPassword] = useState('');
   const [errores, setErrores] = useState({});
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    const nuevosErrores = validarIngreso({ usuarioId });
+    const nuevosErrores = validarIngreso({ correo, password });
     setErrores(nuevosErrores);
     if (Object.keys(nuevosErrores).length > 0) return;
 
-    onIngresar(usuarios.find((u) => String(u.id) === usuarioId));
+    onIngresar({ correo: correo.trim().toLowerCase(), password });
+  };
+
+  const autocompletarDemo = (u) => {
+    setCorreo(u.correo);
+    setPassword('AquaChile2026!');
+    setErrores({});
   };
 
   return (
     <Form noValidate onSubmit={handleSubmit}>
-      <CampoFormulario
-        id="usuarioId"
-        etiqueta="Usuario de prueba"
-        textoVacio="Selecciona un usuario"
-        opciones={usuarios.map((u) => ({ valor: String(u.id), texto: `${u.nombre} (${u.rol})` }))}
-        value={usuarioId}
-        error={errores.usuarioId}
-        onChange={(e) => {
-          setUsuarioId(e.target.value);
-          setErrores({});
-        }}
-      />
-      <Button type="submit" variant="primary" className="w-100">Ingresar</Button>
+      {errorServidor && <Alert variant="danger">{errorServidor}</Alert>}
+
+      <Form.Group className="mb-3" controlId="correo">
+        <Form.Label>Correo electrónico</Form.Label>
+        <Form.Control
+          type="email"
+          placeholder="usuario@aquachile.cl"
+          value={correo}
+          isInvalid={Boolean(errores.correo)}
+          onChange={(e) => {
+            setCorreo(e.target.value);
+            setErrores((prev) => ({ ...prev, correo: '' }));
+          }}
+        />
+        <Form.Control.Feedback type="invalid">{errores.correo}</Form.Control.Feedback>
+      </Form.Group>
+
+      <Form.Group className="mb-3" controlId="password">
+        <Form.Label>Contraseña</Form.Label>
+        <Form.Control
+          type="password"
+          placeholder="Ingresa tu contraseña"
+          value={password}
+          isInvalid={Boolean(errores.password)}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            setErrores((prev) => ({ ...prev, password: '' }));
+          }}
+        />
+        <Form.Control.Feedback type="invalid">{errores.password}</Form.Control.Feedback>
+      </Form.Group>
+
+      <Button type="submit" variant="primary" className="w-100" disabled={cargando}>
+        {cargando ? 'Ingresando...' : 'Ingresar'}
+      </Button>
+
+      {usuarios.length > 0 && (
+        <div className="mt-3 pt-3 border-top">
+          <p className="small text-body-secondary mb-2">
+            Credenciales ficticias de prueba (clave: <code>AquaChile2026!</code>):
+          </p>
+          <div className="d-flex flex-wrap gap-1">
+            {usuarios.map((u) => (
+              <Button
+                key={u.id}
+                type="button"
+                size="sm"
+                variant="outline-secondary"
+                onClick={() => autocompletarDemo(u)}
+              >
+                {u.nombre} ({u.rol})
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
     </Form>
   );
 }

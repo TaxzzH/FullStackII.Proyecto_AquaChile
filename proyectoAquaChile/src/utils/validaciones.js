@@ -10,7 +10,15 @@ const vacio = (valor) => !String(valor ?? "").trim();
 
 export const validarIngreso = (datos) => {
   const errores = {};
-  if (vacio(datos.usuarioId)) errores.usuarioId = "Selecciona un usuario para ingresar.";
+  const correo = String(datos.correo ?? "").trim();
+  if (!correo) {
+    errores.correo = "Ingresa tu correo electrónico.";
+  } else if (!/^\S+@\S+\.\S+$/.test(correo)) {
+    errores.correo = "Ingresa un correo electrónico válido.";
+  }
+  if (vacio(datos.password)) {
+    errores.password = "Ingresa tu contraseña.";
+  }
   return errores;
 };
 
