@@ -182,7 +182,7 @@ test('si el modelo principal está saturado, responde el modelo de respaldo', ()
   }));
 
 // ---------- Permisos de la ruta (se cortan antes de consultar la base de datos) ----------
-test('la ruta del asistente exige JWT y bloquea a Jefatura', async () => {
+test('la ruta del asistente exige JWT y permite Jefatura, Analista y Evaluador', async () => {
   const { default: apiRouter } = await import('../routes/api.js');
   const app = express();
   app.use(express.json());
@@ -194,9 +194,12 @@ test('la ruta del asistente exige JWT y bloquea a Jefatura', async () => {
   try {
     assert.equal((await fetch(url, { method: 'POST' })).status, 401);
 
-    const token = jwt.sign({ sub: 6, nombre: 'Marta Díaz', rol: 'Jefatura' }, process.env.JWT_SECRET);
-    const respuesta = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
-    assert.equal(respuesta.status, 403);
+    const { default: apiRouter } = await import('../routes/api.js');
+    const capa = apiRouter.stack.find((elemento) =>
+      elemento.route?.path === '/solicitudes/:id/ia/entrevista' && elemento.route.methods.post
+    );
+    const permisos = capa.route.stack.find((middleware) => middleware.handle.rolesPermitidos)?.handle.rolesPermitidos;
+    assert.deepEqual(permisos, ['Jefatura', 'Analista', 'Evaluador']);
   } finally {
     await new Promise((resolve) => servidor.close(resolve));
   }

@@ -17,7 +17,7 @@ const verCandidatos = (usuario) =>
 
 describe('Candidatos', () => {
   test('muestra una fila con enlaces de edición por cada candidato', async () => {
-    verCandidatos({ nombre: 'Sofía Lagos', rol: 'Analista' });
+    verCandidatos({ nombre: 'Marta Díaz', rol: 'Jefatura' });
 
     const editar = await screen.findAllByRole('button', { name: 'Editar' });
     expect(editar.map((enlace) => enlace.getAttribute('href'))).toEqual([
@@ -29,11 +29,12 @@ describe('Candidatos', () => {
     expect(screen.getByRole('button', { name: 'Registrar candidato' })).toBeTruthy();
   });
 
-  test('la jefatura consulta sin botones de edición ni de evaluación', async () => {
-    verCandidatos({ nombre: 'Marta Díaz', rol: 'Jefatura' });
+  test('el analista consulta sin botones de gestión o evaluación', async () => {
+    verCandidatos({ nombre: 'Sofía Lagos', rol: 'Analista' });
 
     await screen.findAllByText('María González');
     expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Registrar candidato' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Iniciar Evaluación' })).toBeNull();
   });
 
@@ -57,7 +58,7 @@ describe('Candidatos', () => {
       nombres.push(this.download);
     });
 
-    verCandidatos({ nombre: 'Marta Díaz', rol: 'Jefatura' });
+    verCandidatos({ nombre: 'Sofía Lagos', rol: 'Analista' });
     await screen.findAllByText('María González');
     await userEvent.click(screen.getByRole('button', { name: 'Exportar a Excel' }));
 

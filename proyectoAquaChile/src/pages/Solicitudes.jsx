@@ -32,9 +32,11 @@ function Solicitudes({ usuario }) {
           {puede(usuario, 'gestionarRegistros') && (
             <Button as={Link} to="/solicitudes/nueva" variant="primary">Nueva solicitud</Button>
           )}
-          <Button variant="outline-secondary" onClick={() => descargarCSV('solicitudes.csv', resultado, COLUMNAS_SOLICITUDES)}>
-            Exportar a Excel
-          </Button>
+          {puede(usuario, 'exportarDatos') && (
+            <Button variant="outline-secondary" onClick={() => descargarCSV('solicitudes.csv', resultado, COLUMNAS_SOLICITUDES)}>
+              Exportar a Excel
+            </Button>
+          )}
         </>
       }
     >

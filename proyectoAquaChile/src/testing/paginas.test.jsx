@@ -25,6 +25,7 @@ vi.mock('../services/api', () => import('./apiFalsa'));
 const juan = { nombre: 'Juan Pérez', rol: 'Evaluador' };
 const camila = { nombre: 'Camila Fuentes', rol: 'Evaluador' };
 const marta = { nombre: 'Marta Díaz', rol: 'Jefatura' };
+const sofia = { nombre: 'Sofía Lagos', rol: 'Analista' };
 
 const verDetalle = (id, usuario) =>
   render(
@@ -38,8 +39,8 @@ const verDetalle = (id, usuario) =>
 afterEach(() => vi.restoreAllMocks());
 
 describe('Solicitudes', () => {
-  const verListado = (ruta = '/solicitudes') =>
-    render(<MemoryRouter initialEntries={[ruta]}><Solicitudes usuario={marta} /></MemoryRouter>);
+  const verListado = (ruta = '/solicitudes', usuario = marta) =>
+    render(<MemoryRouter initialEntries={[ruta]}><Solicitudes usuario={usuario} /></MemoryRouter>);
 
   test('toma el estado desde la URL, filtra y permite limpiar', async () => {
     verListado('/solicitudes?estado=Finalizada');
@@ -62,7 +63,7 @@ describe('Solicitudes', () => {
       nombres.push(this.download);
     });
 
-    verListado();
+    verListado('/solicitudes', sofia);
     await screen.findByText('Mostrando 4 de 4 solicitudes.');
     await userEvent.click(screen.getByRole('button', { name: 'Exportar a Excel' }));
 
@@ -263,7 +264,7 @@ describe('Ofertas públicas y administración', () => {
   });
 
   test('permite publicar y despublicar una oferta desde administración', async () => {
-    render(<MemoryRouter><OfertasAdmin /></MemoryRouter>);
+    render(<MemoryRouter><OfertasAdmin usuario={marta} /></MemoryRouter>);
 
     await screen.findByText('Analista de Calidad');
     await userEvent.click(screen.getByRole('button', { name: 'Publicar' }));

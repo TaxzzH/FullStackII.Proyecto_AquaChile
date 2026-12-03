@@ -52,6 +52,7 @@ let candidatos = [];
 let solicitudes = [];
 let ofertas = [];
 let postulaciones = [];
+let usuariosInternos = usuarios.map((usuario) => ({ ...usuario, activo: true }));
 let sinConexion = false;
 
 export const reiniciarApiFalsa = () => {
@@ -59,6 +60,7 @@ export const reiniciarApiFalsa = () => {
   solicitudes = SOLICITUDES.map((s) => ({ ...s }));
   ofertas = OFERTAS.map((o) => ({ ...o }));
   postulaciones = [];
+  usuariosInternos = usuarios.map((usuario) => ({ ...usuario, activo: true }));
   sinConexion = false;
 };
 
@@ -270,6 +272,27 @@ export const iniciarSesionApi = (correo, password) =>
   });
 
 export const obtenerPerfil = () => responder(() => ({ usuario: usuarios[0] }));
+
+export const obtenerUsuarios = () => responder(() => usuariosInternos.map((usuario) => ({ ...usuario })));
+
+export const crearUsuario = (datos) =>
+  responder(() => {
+    const correo = datos.correo.trim().toLowerCase();
+    if (usuariosInternos.some((usuario) => usuario.correo.toLowerCase() === correo)) {
+      throw new Error('Ya existe un usuario registrado con ese correo.');
+    }
+    const id = Math.max(0, ...usuariosInternos.map((usuario) => usuario.id)) + 1;
+    usuariosInternos.push({ id, ...datos, correo, activo: true });
+    return { success: true, id };
+  });
+
+export const actualizarUsuario = (id, datos) =>
+  responder(() => {
+    usuariosInternos = usuariosInternos.map((usuario) =>
+      usuario.id === Number(id) ? { ...usuario, ...datos } : usuario
+    );
+    return { success: true };
+  });
 
 export const resetearDatosBD = () =>
   responder(() => {

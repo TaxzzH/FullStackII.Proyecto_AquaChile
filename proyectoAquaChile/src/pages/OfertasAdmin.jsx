@@ -5,8 +5,10 @@ import EstadoCarga from '../components/molecules/EstadoCarga';
 import PlantillaPagina from '../components/templates/PlantillaPagina';
 import { useCarga } from '../hooks/useCarga';
 import { actualizarOferta, eliminarOferta, obtenerOfertas } from '../services/api';
+import { puede } from '../utils/permisos';
 
-function OfertasAdmin() {
+function OfertasAdmin({ usuario }) {
+  const puedeGestionar = puede(usuario, 'gestionarRegistros');
   const location = useLocation();
   const { datos: ofertas, cargando, error, recargar } = useCarga(obtenerOfertas);
   const [mensaje, setMensaje] = useState(location.state?.mensaje ?? '');
@@ -47,15 +49,17 @@ function OfertasAdmin() {
 
   return (
     <PlantillaPagina
-      titulo="Administrar ofertas"
-      acciones={<Button as={Link} to="/ofertas/administracion/nueva" variant="primary">Crear oferta</Button>}
+      titulo={puedeGestionar ? 'Administrar ofertas' : 'Ofertas laborales'}
+      acciones={puedeGestionar && <Button as={Link} to="/ofertas/administracion/nueva" variant="primary">Crear oferta</Button>}
     >
       {mensaje && <Alert variant="success" dismissible onClose={() => setMensaje('')}>{mensaje}</Alert>}
       {errorAccion && <Alert variant="danger" dismissible onClose={() => setErrorAccion('')}>{errorAccion}</Alert>}
 
       <EstadoCarga cargando={cargando} error={error} hayDatos={Boolean(ofertas)} onReintentar={recargar}>
         {!ofertas?.length ? (
-          <Alert variant="secondary">Aún no hay ofertas. Crea una para publicarla en el portal.</Alert>
+          <Alert variant="secondary">
+            {puedeGestionar ? 'Aún no hay ofertas. Crea una para publicarla en el portal.' : 'Aún no hay ofertas registradas.'}
+          </Alert>
         ) : (
           <Card>
             <Table responsive hover className="tabla-aqua align-middle">
@@ -66,7 +70,7 @@ function OfertasAdmin() {
                   <th>Ubicación</th>
                   <th>Fecha</th>
                   <th>Estado</th>
-                  <th>Acciones</th>
+                  {puedeGestionar && <th>Acciones</th>}
                 </tr>
               </thead>
               <tbody>
@@ -77,7 +81,7 @@ function OfertasAdmin() {
                     <td>{oferta.ubicacion}</td>
                     <td>{oferta.fechaPublicacion}</td>
                     <td>{oferta.publicada ? 'Publicada' : 'Borrador'}</td>
-                    <td className="d-flex flex-wrap gap-2">
+                    {puedeGestionar && <td className="d-flex flex-wrap gap-2">
                       <Button as={Link} to={`/ofertas/administracion/${oferta.id}/editar`} variant="outline-secondary" size="sm">
                         Editar
                       </Button>
@@ -97,7 +101,7 @@ function OfertasAdmin() {
                       >
                         Eliminar
                       </Button>
-                    </td>
+                    </td>}
                   </tr>
                 ))}
               </tbody>
@@ -106,7 +110,7 @@ function OfertasAdmin() {
         )}
       </EstadoCarga>
 
-      <Modal show={Boolean(ofertaEliminar)} onHide={() => setOfertaEliminar(null)} centered>
+      {puedeGestionar && <Modal show={Boolean(ofertaEliminar)} onHide={() => setOfertaEliminar(null)} centered>
         <Modal.Header closeButton>
           <Modal.Title>Eliminar oferta</Modal.Title>
         </Modal.Header>
@@ -119,7 +123,7 @@ function OfertasAdmin() {
             {procesando ? 'Eliminando...' : 'Eliminar'}
           </Button>
         </Modal.Footer>
-      </Modal>
+      </Modal>}
     </PlantillaPagina>
   );
 }

@@ -96,13 +96,14 @@ export const especificacionOpenAPI = {
       '2. Copia el `token` de la respuesta.',
       '3. Presiona **Authorize** (arriba a la derecha), pega el token y confirma.',
       '',
-      '**Roles:** Administrador (todo), Analista (ofertas, candidatos y solicitudes), Evaluador (solo sus solicitudes asignadas) y Jefatura (solo lectura).',
+      '**Roles:** Administrador (usuarios, roles, reinicio de datos y pruebas), Jefatura (gestión de ofertas, candidatos y solicitudes), Analista (consulta, exportación, CV e IA) y Evaluador (evaluación de solicitudes asignadas).',
       'Todos los errores responden con el formato `{ "error": "mensaje" }`.',
     ].join('\n'),
   },
   servers: [{ url: '/', description: 'Este servidor' }],
   tags: [
     { name: 'Autenticación', description: 'Login con JWT y perfil del usuario interno' },
+    { name: 'Usuarios', description: 'Administración de cuentas internas, roles y estado de acceso (solo Administrador)' },
     { name: 'Ofertas públicas', description: 'Portal de oportunidades, sin iniciar sesión' },
     { name: 'Ofertas (administración)', description: 'CRUD, publicación y despublicación de ofertas' },
     { name: 'Postulaciones', description: 'Formulario público con adjunto de CV' },
@@ -141,6 +142,8 @@ export const especificacionOpenAPI = {
           nombre: { type: 'string', example: 'Paula Reyes' },
           correo: { type: 'string', format: 'email', example: 'paula@aquachile.cl' },
           rol: { type: 'string', enum: ['Administrador', 'Analista', 'Evaluador', 'Jefatura'] },
+          activo: { type: 'boolean', example: true },
+          creadoEn: { type: 'string', format: 'date-time' },
         },
       },
       CredencialesLogin: {
@@ -279,7 +282,7 @@ export const especificacionOpenAPI = {
       post: {
         tags: ['Autenticación'],
         summary: 'Iniciar sesión y obtener un JWT',
-        description: 'Valida correo y contraseña (bcrypt) y entrega un token firmado con el rol del usuario.',
+        description: 'Valida correo y contraseña (bcrypt) y entrega un token firmado; el rol y estado actuales se consultan desde la base de datos en cada solicitud protegida.',
         requestBody: cuerpo(ref('CredencialesLogin'), { correo: 'paula@aquachile.cl', password: 'AquaChile2026!' }),
         responses: {
           200: json(
@@ -306,6 +309,92 @@ export const especificacionOpenAPI = {
             usuario: { id: 1, nombre: 'Paula Reyes', correo: 'paula@aquachile.cl', rol: 'Administrador' },
           }),
           401: E401,
+        },
+      },
+    },
+
+    // ===== Usuarios =====
+    '/api/usuarios': {
+      get: {
+        tags: ['Usuarios'],
+        summary: 'Listar usuarios internos',
+        description: 'Solo Administrador. No incluye contraseñas ni hashes.',
+        security: conJWT,
+        responses: {
+          200: json(
+            lista('Usuario'),
+            [{ id: 1, nombre: 'Paula Reyes', correo: 'paula@aquachile.cl', rol: 'Administrador', activo: true, creadoEn: '2026-10-01T10:00:00.000Z' }]
+          ),
+          401: E401,
+          403: E403(),
+          500: E500('Error al consultar los usuarios.'),
+        },
+      },
+      post: {
+        tags: ['Usuarios'],
+        summary: 'Crear una cuenta de usuario',
+        description: 'Solo Administrador. La contraseña se almacena como hash y la cuenta inicia activa.',
+        security: conJWT,
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['nombre', 'correo', 'password', 'rol'],
+                properties: {
+                  nombre: { type: 'string', maxLength: 150 },
+                  correo: { type: 'string', format: 'email', maxLength: 150 },
+                  password: { type: 'string', minLength: 8 },
+                  rol: { type: 'string', enum: ['Administrador', 'Analista', 'Evaluador', 'Jefatura'] },
+                },
+              },
+              example: { nombre: 'Marta Díaz', correo: 'marta@aquachile.cl', password: 'ClaveSegura2026!', rol: 'Jefatura' },
+            },
+          },
+        },
+        responses: {
+          201: json(ref('Creado'), { success: true, id: 7 }, 'Usuario creado'),
+          400: E400('Nombre, correo, contraseña y rol son obligatorios.'),
+          401: E401,
+          403: E403(),
+          409: E409('Ya existe un usuario registrado con ese correo.'),
+          500: E500('Error al crear el usuario.'),
+        },
+      },
+    },
+    '/api/usuarios/{id}': {
+      patch: {
+        tags: ['Usuarios'],
+        summary: 'Cambiar el rol o estado de un usuario',
+        description: 'Solo Administrador. No permite cambiar la propia cuenta ni dejar el sistema sin un Administrador activo.',
+        security: conJWT,
+        parameters: [paramId('ID del usuario')],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                minProperties: 1,
+                additionalProperties: false,
+                properties: {
+                  rol: { type: 'string', enum: ['Administrador', 'Analista', 'Evaluador', 'Jefatura'] },
+                  activo: { type: 'boolean' },
+                },
+              },
+              example: { rol: 'Analista', activo: true },
+            },
+          },
+        },
+        responses: {
+          200: json(ref('Exito'), { success: true }),
+          400: E400('Solo se pueden actualizar el rol o el estado activo del usuario.'),
+          401: E401,
+          403: E403(),
+          404: E404('Usuario no encontrado.'),
+          409: E409('Debe mantenerse al menos un Administrador activo.'),
+          500: E500('Error al actualizar el usuario.'),
         },
       },
     },
@@ -344,7 +433,7 @@ export const especificacionOpenAPI = {
       get: {
         tags: ['Ofertas (administración)'],
         summary: 'Listar todas las ofertas, publicadas o no',
-        description: 'Roles: Administrador y Analista.',
+        description: 'Roles: Jefatura y Analista (consulta).',
         security: conJWT,
         responses: {
           200: json(lista('Oferta'), [{ id: 1, ...ejemploOferta }, { id: 2, ...ejemploOferta, cargo: 'Operario de Planta', publicada: false }]),
@@ -356,7 +445,7 @@ export const especificacionOpenAPI = {
       post: {
         tags: ['Ofertas (administración)'],
         summary: 'Crear una oferta',
-        description: 'Roles: Administrador y Analista. Con `publicada: true` aparece de inmediato en el portal público.',
+        description: 'Solo Jefatura. Con `publicada: true` aparece de inmediato en el portal público.',
         security: conJWT,
         requestBody: cuerpo(ref('OfertaEntrada'), ejemploOferta),
         responses: {
@@ -372,7 +461,7 @@ export const especificacionOpenAPI = {
       get: {
         tags: ['Ofertas (administración)'],
         summary: 'Consultar una oferta',
-        description: 'Roles: Administrador y Analista.',
+        description: 'Roles: Jefatura y Analista (consulta).',
         security: conJWT,
         parameters: [paramId('ID de la oferta')],
         responses: {
@@ -387,7 +476,7 @@ export const especificacionOpenAPI = {
       put: {
         tags: ['Ofertas (administración)'],
         summary: 'Editar, publicar o despublicar una oferta',
-        description: 'Roles: Administrador y Analista. Reemplaza todos los campos; para despublicar envía la oferta con `publicada: false`.',
+        description: 'Solo Jefatura. Reemplaza todos los campos; para despublicar envía la oferta con `publicada: false`.',
         security: conJWT,
         parameters: [paramId('ID de la oferta')],
         requestBody: cuerpo(ref('OfertaEntrada'), { ...ejemploOferta, publicada: false }),
@@ -403,7 +492,7 @@ export const especificacionOpenAPI = {
       delete: {
         tags: ['Ofertas (administración)'],
         summary: 'Eliminar una oferta sin postulaciones',
-        description: 'Roles: Administrador y Analista. Si la oferta ya tiene postulaciones, se rechaza para conservar el historial.',
+        description: 'Solo Jefatura. Si la oferta ya tiene postulaciones, se rechaza para conservar el historial.',
         security: conJWT,
         parameters: [paramId('ID de la oferta')],
         responses: {
@@ -475,7 +564,7 @@ export const especificacionOpenAPI = {
       get: {
         tags: ['Candidatos'],
         summary: 'Listar candidatos',
-        description: 'Cualquier usuario interno con sesión.',
+        description: 'Roles: Jefatura, Analista y Evaluador.',
         security: conJWT,
         responses: {
           200: json(lista('Candidato'), [{ id: 2, ...ejemploCandidato }]),
@@ -486,7 +575,7 @@ export const especificacionOpenAPI = {
       post: {
         tags: ['Candidatos'],
         summary: 'Registrar un candidato',
-        description: 'Roles: Administrador y Analista.',
+        description: 'Solo Jefatura.',
         security: conJWT,
         requestBody: cuerpo(ref('CandidatoEntrada'), ejemploCandidato),
         responses: {
@@ -503,7 +592,7 @@ export const especificacionOpenAPI = {
       put: {
         tags: ['Candidatos'],
         summary: 'Editar un candidato',
-        description: 'Roles: Administrador y Analista.',
+        description: 'Solo Jefatura.',
         security: conJWT,
         parameters: [paramId('ID del candidato')],
         requestBody: cuerpo(ref('CandidatoEntrada'), { ...ejemploCandidato, telefono: '+56 9 8765 4321' }),
@@ -543,7 +632,7 @@ export const especificacionOpenAPI = {
       post: {
         tags: ['Solicitudes y evaluaciones'],
         summary: 'Crear una solicitud de evaluación',
-        description: 'Roles: Administrador y Analista. La solicitud nace en estado Pendiente.',
+        description: 'Solo Jefatura. La solicitud nace en estado Pendiente.',
         security: conJWT,
         requestBody: cuerpo(ref('SolicitudEntrada'), {
           candidatoId: 2,
@@ -566,7 +655,7 @@ export const especificacionOpenAPI = {
       get: {
         tags: ['Solicitudes y evaluaciones'],
         summary: 'Ver el detalle de una solicitud',
-        description: 'Incluye la oferta y el nombre del CV si nació de una postulación. Un Evaluador solo ve las suyas.',
+        description: 'Roles: Jefatura, Analista y Evaluador. Incluye la oferta y el nombre del CV si nació de una postulación; el Evaluador solo ve las suyas.',
         security: conJWT,
         parameters: [paramId('ID de la solicitud')],
         responses: {
@@ -582,7 +671,7 @@ export const especificacionOpenAPI = {
       get: {
         tags: ['Solicitudes y evaluaciones'],
         summary: 'Descargar el CV de la postulación',
-        description: 'Administrador y Analista pueden descargar cualquier CV; un Evaluador solo el de sus solicitudes. Jefatura no tiene acceso.',
+        description: 'Jefatura y Analista pueden descargar cualquier CV; un Evaluador solo el de sus solicitudes asignadas.',
         security: conJWT,
         parameters: [paramId('ID de la solicitud')],
         responses: {
@@ -607,7 +696,7 @@ export const especificacionOpenAPI = {
       patch: {
         tags: ['Solicitudes y evaluaciones'],
         summary: 'Iniciar la evaluación (Pendiente → En proceso)',
-        description: 'Roles: Administrador y el Evaluador asignado. Solo funciona si la solicitud está Pendiente.',
+        description: 'Solo el Evaluador asignado. Solo funciona si la solicitud está Pendiente.',
         security: conJWT,
         parameters: [paramId('ID de la solicitud')],
         responses: {
@@ -627,7 +716,7 @@ export const especificacionOpenAPI = {
       patch: {
         tags: ['Solicitudes y evaluaciones'],
         summary: 'Registrar la evaluación y cambiar el estado',
-        description: 'Roles: Administrador y el Evaluador asignado.',
+        description: 'Solo el Evaluador asignado.',
         security: conJWT,
         parameters: [paramId('ID de la solicitud')],
         requestBody: cuerpo(ref('EvaluacionEntrada'), {
@@ -655,7 +744,7 @@ export const especificacionOpenAPI = {
         tags: ['Asistente de IA'],
         summary: 'Generar una guía de entrevista orientativa con Google Gemini',
         description: [
-          'Roles: Administrador, Analista y el Evaluador asignado.',
+          'Roles: Jefatura, Analista y el Evaluador asignado.',
           '',
           'A Gemini **solo se envían datos del cargo** (cargo, familia, descripción, funciones y requisitos de la oferta) y,',
           'si el analista lo decide, notas anonimizadas: antes de enviarlas se eliminan correos, teléfonos y RUT.',
@@ -752,10 +841,12 @@ export const especificacionOpenAPI = {
       get: {
         tags: ['Dashboard y sistema'],
         summary: 'Indicadores del dashboard',
+        description: 'Roles: Jefatura, Analista y Evaluador. Administrador no consulta métricas de negocio.',
         security: conJWT,
         responses: {
           200: json(ref('Estadisticas'), { candidatos: 6, pendientes: 2, enProceso: 1, finalizadas: 2, rechazadas: 1, total: 6 }),
           401: E401,
+          403: E403(),
           500: E500('Error al calcular estadísticas.'),
         },
       },

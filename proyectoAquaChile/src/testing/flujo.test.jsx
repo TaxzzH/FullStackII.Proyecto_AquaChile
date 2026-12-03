@@ -13,14 +13,14 @@ const ingresar = async (nombre) => {
 };
 
 describe('Flujo principal', () => {
-  test('el analista registra un candidato y crea su solicitud; el evaluador la ve y la inicia', async () => {
+  test('Jefatura registra un candidato y crea su solicitud; el evaluador la ve y la inicia', async () => {
     window.history.pushState({}, '', '/');
     render(<App />);
 
     // Sin sesión, la ruta protegida lleva al ingreso
     expect(await screen.findByText('Ingreso al sistema')).toBeTruthy();
-    await ingresar('Sofía Lagos (Analista)');
-    expect(await screen.findByText('¡Bienvenido(a), Sofía Lagos!')).toBeTruthy();
+    await ingresar('Marta Díaz (Jefatura)');
+    expect(await screen.findByText('¡Bienvenido(a), Marta Díaz!')).toBeTruthy();
 
     await userEvent.click(await screen.findByText('Ver Candidatos'));
     await userEvent.click(await screen.findByRole('button', { name: 'Registrar candidato' }));
