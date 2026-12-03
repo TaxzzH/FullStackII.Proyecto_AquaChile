@@ -108,6 +108,7 @@ export const especificacionOpenAPI = {
     { name: 'Postulaciones', description: 'Formulario público con adjunto de CV' },
     { name: 'Candidatos', description: 'Gestión interna de candidatos' },
     { name: 'Solicitudes y evaluaciones', description: 'Flujo de evaluación psicolaboral y descarga de CV' },
+    { name: 'Asistente de IA', description: 'Guía de entrevista orientativa con Google Gemini; requiere revisión humana' },
     { name: 'Dashboard y sistema', description: 'Indicadores, estado del servidor y datos de prueba' },
   ],
   components: {
@@ -644,6 +645,104 @@ export const especificacionOpenAPI = {
           403: E403('Solo el evaluador asignado puede evaluar esta solicitud.'),
           404: E404('Solicitud no encontrada.'),
           500: E500('Error al registrar la evaluación en la base de datos.'),
+        },
+      },
+    },
+
+    // ===== Asistente de IA =====
+    '/api/solicitudes/{id}/ia/entrevista': {
+      post: {
+        tags: ['Asistente de IA'],
+        summary: 'Generar una guía de entrevista orientativa con Google Gemini',
+        description: [
+          'Roles: Administrador, Analista y el Evaluador asignado.',
+          '',
+          'A Gemini **solo se envían datos del cargo** (cargo, familia, descripción, funciones y requisitos de la oferta) y,',
+          'si el analista lo decide, notas anonimizadas: antes de enviarlas se eliminan correos, teléfonos y RUT.',
+          'Nunca se envían el nombre, el contacto, el CV ni las observaciones de la evaluación.',
+          '',
+          'La respuesta no incluye puntajes ni recomendaciones de contratar o descartar, y no modifica la solicitud:',
+          'la revisión humana es obligatoria. El bloque `transparencia` muestra qué se envió, qué se excluyó y las instrucciones del modelo.',
+        ].join('\n'),
+        security: conJWT,
+        parameters: [paramId('ID de la solicitud')],
+        requestBody: {
+          required: false,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  antecedentes: {
+                    type: 'string',
+                    maxLength: 1500,
+                    description: 'Opcional. Notas del analista sin datos personales (se filtran correos, teléfonos y RUT).',
+                  },
+                },
+              },
+              example: { antecedentes: 'Experiencia de 3 años en control de calidad en planta de alimentos.' },
+            },
+          },
+        },
+        responses: {
+          200: json(
+            {
+              type: 'object',
+              properties: {
+                resumenCargo: { type: 'string' },
+                criterios: { type: 'array', items: { type: 'object', properties: { nombre: { type: 'string' }, motivo: { type: 'string' } } } },
+                preguntas: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: { pregunta: { type: 'string' }, criterio: { type: 'string' }, queObservar: { type: 'string' } },
+                  },
+                },
+                alertas: { type: 'array', items: { type: 'string' } },
+                advertencia: { type: 'string' },
+                transparencia: {
+                  type: 'object',
+                  properties: {
+                    modelo: { type: 'string' },
+                    generadoEn: { type: 'string', format: 'date-time' },
+                    datosEnviados: { type: 'object' },
+                    datosEliminados: { type: 'array', items: { type: 'string' } },
+                    datosExcluidos: { type: 'array', items: { type: 'string' } },
+                    instrucciones: { type: 'array', items: { type: 'string' } },
+                  },
+                },
+              },
+            },
+            {
+              resumenCargo: 'Cargo orientado al control de calidad en planta, con registro de indicadores y auditorías internas.',
+              criterios: [{ nombre: 'Rigurosidad en registros', motivo: 'La oferta pide registrar indicadores de calidad.' }],
+              preguntas: [
+                {
+                  pregunta: 'Cuéntame de una vez en que detectaste un error en un registro de control. ¿Qué hiciste?',
+                  criterio: 'Rigurosidad en registros',
+                  queObservar: 'Pasos concretos, verificación y comunicación con el equipo.',
+                },
+              ],
+              alertas: ['La oferta no detalla el turno ni el equipo a cargo.'],
+              advertencia: 'Sugerencias orientativas generadas por IA. No evalúan al postulante ni deciden su contratación o descarte.',
+              transparencia: {
+                modelo: 'gemini-3.5-flash',
+                generadoEn: '2026-12-03T15:00:00.000Z',
+                datosEnviados: { cargo: 'Analista de Calidad de Procesos', familiaCargo: 'Calidad', requisitos: 'Título técnico...' },
+                datosEliminados: [],
+                datosExcluidos: ['Nombre del postulante', 'Correo y teléfono', 'Archivo CV'],
+                instrucciones: ['No decides contrataciones ni descartes...'],
+              },
+            }
+          ),
+          400: E400('Los antecedentes no pueden superar 1500 caracteres.'),
+          401: E401,
+          403: E403('Solo el evaluador asignado puede usar el asistente en esta solicitud.'),
+          404: E404('Solicitud no encontrada.'),
+          429: error('Límite de uso de la IA alcanzado', 'Se alcanzó el límite de uso gratuito de la IA. Espera un minuto e intenta otra vez.'),
+          500: E500('Error al generar la guía de entrevista.'),
+          502: error('El servicio de IA falló', 'El servicio de IA no pudo generar la respuesta.'),
+          503: error('IA no configurada', 'El asistente de IA no está configurado: falta GEMINI_API_KEY en el .env del backend.'),
         },
       },
     },

@@ -20,3 +20,6 @@ export const puedeEvaluar = (usuario, solicitud) =>
 export const puedeDescargarCV = (usuario, solicitud) =>
   ["Administrador", "Analista"].includes(usuario?.rol) ||
   (usuario?.rol === "Evaluador" && puedeEvaluar(usuario, solicitud));
+
+// El asistente de IA lo usan quienes preparan o hacen la entrevista: mismas reglas que el CV
+export const puedeUsarAsistenteIA = puedeDescargarCV;

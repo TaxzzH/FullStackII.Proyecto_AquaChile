@@ -60,6 +60,9 @@ export const obtenerSolicitud = (id) => pedir(`/solicitudes/${id}`);
 export const crearSolicitud = (datos) => pedir('/solicitudes', { metodo: 'POST', datos });
 export const iniciarEvaluacion = (id) => pedir(`/solicitudes/${id}/iniciar`, { metodo: 'PATCH' });
 export const evaluarSolicitud = (id, datos) => pedir(`/solicitudes/${id}/evaluar`, { metodo: 'PATCH', datos });
+// Asistente de IA (Gemini en el backend): guía de entrevista orientativa
+export const sugerirGuiaEntrevista = (id, antecedentes) =>
+  pedir(`/solicitudes/${id}/ia/entrevista`, { metodo: 'POST', datos: { antecedentes } });
 
 export const obtenerEstadisticas = () => pedir('/estadisticas');
 export const resetearDatosBD = () => pedir('/reset', { metodo: 'POST' });

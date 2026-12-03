@@ -198,6 +198,41 @@ export const obtenerSolicitud = (id) =>
 
 export const descargarCV = () => responder(() => new Blob(['%PDF-1.4 test']));
 
+// Respuesta fija del asistente de IA: las pruebas nunca llaman a Gemini
+export const sugerirGuiaEntrevista = (id, antecedentes) =>
+  responder(() => {
+    const solicitud = solicitudes.find((s) => s.id === Number(id));
+    if (!solicitud) throw new Error('Solicitud no encontrada.');
+    const datosEnviados = { cargo: solicitud.cargo, familiaCargo: solicitud.familiaCargo };
+    if (antecedentes?.trim()) datosEnviados.antecedentesAnonimizados = antecedentes.trim();
+    return {
+      resumenCargo: `Cargo de ${solicitud.cargo} en el área de ${solicitud.familiaCargo}.`,
+      criterios: [{ nombre: 'Trabajo en equipo', motivo: 'La oferta menciona coordinación con otras áreas.' }],
+      preguntas: [
+        {
+          pregunta: 'Cuéntame de una vez en que resolviste un problema junto a tu equipo.',
+          criterio: 'Trabajo en equipo',
+          queObservar: 'Rol que asumió y resultado concreto.',
+        },
+        {
+          pregunta: '¿Cómo priorizas tus tareas cuando hay urgencias?',
+          criterio: 'Organización',
+          queObservar: 'Criterios claros de prioridad.',
+        },
+      ],
+      alertas: ['La oferta no detalla el turno.'],
+      advertencia: 'Sugerencias orientativas generadas por IA. No deciden la contratación ni el descarte.',
+      transparencia: {
+        modelo: 'gemini-3.5-flash',
+        generadoEn: '2026-12-03T15:00:00.000Z',
+        datosEnviados,
+        datosEliminados: [],
+        datosExcluidos: ['Nombre del postulante', 'Correo y teléfono', 'Archivo CV'],
+        instrucciones: ['No decides contrataciones ni descartes.'],
+      },
+    };
+  });
+
 export const crearSolicitud = (datos) =>
   responder(() => {
     const id = siguienteId(solicitudes);

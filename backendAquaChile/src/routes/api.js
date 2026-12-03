@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { login, perfil } from '../controllers/authController.js';
 import { descargarCV } from '../controllers/archivoController.js';
+import { sugerirGuiaEntrevista } from '../controllers/iaController.js';
 import {
   actualizarOferta,
   crearOferta,
@@ -56,6 +57,14 @@ router.post('/solicitudes', autenticarJWT, requerirRol('Administrador', 'Analist
 router.get('/solicitudes/:id', autenticarJWT, obtenerSolicitud);
 router.patch('/solicitudes/:id/iniciar', autenticarJWT, requerirRol('Administrador', 'Evaluador'), iniciarEvaluacion);
 router.patch('/solicitudes/:id/evaluar', autenticarJWT, requerirRol('Administrador', 'Evaluador'), evaluarSolicitud);
+
+// Asistente de IA (Gemini): guía de entrevista orientativa, sin datos del postulante
+router.post(
+  '/solicitudes/:id/ia/entrevista',
+  autenticarJWT,
+  requerirRol('Administrador', 'Analista', 'Evaluador'),
+  sugerirGuiaEntrevista
+);
 
 // Dashboard y datos de prueba
 router.get('/estadisticas', autenticarJWT, obtenerEstadisticas);

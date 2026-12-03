@@ -74,6 +74,37 @@ Todos usan la contraseña ficticia `AquaChile2026!`. La especificación en JSON 
 
 ---
 
+## Asistente de IA (Google Gemini)
+
+En el detalle de una solicitud, Administrador, Analista y el Evaluador asignado pueden generar una **guía de entrevista orientativa**: criterios del cargo, preguntas sugeridas y qué observar en cada respuesta. Endpoint: `POST /api/solicitudes/:id/ia/entrevista`.
+
+**Configuración:** crea una clave gratuita en <https://aistudio.google.com/apikey> y agrégala al `.env` del backend:
+
+```env
+GEMINI_API_KEY=tu_clave
+GEMINI_MODEL=gemini-3.5-flash                # opcional
+GEMINI_MODEL_RESPALDO=gemini-3.5-flash-lite  # opcional: responde si el principal está saturado
+```
+
+Sin clave, el resto del sistema funciona igual y el asistente responde `503` con un mensaje claro.
+
+**Reglas de uso responsable (rúbrica EA3, punto 9a):**
+
+| Regla | Cómo se cumple |
+| :--- | :--- |
+| No enviar CV ni datos sensibles a terceros | La consulta SQL del asistente solo trae datos del cargo y la oferta. Nunca se envían nombre, correo, teléfono, CV, observaciones ni el nombre del evaluador. Las notas opcionales del analista pasan por un filtro que elimina correos, teléfonos y RUT (`src/services/datosParaIA.js`). |
+| La IA no decide | Las instrucciones del modelo prohíben puntajes, rankings y recomendaciones de contratar o descartar. El endpoint no modifica la solicitud. |
+| Mostrar los criterios usados | La respuesta incluye `transparencia`: datos enviados, datos excluidos, datos eliminados de las notas, modelo e instrucciones. La pantalla los muestra. |
+| Advertir limitaciones | Aviso de "Revisión humana obligatoria" y una lista de limitaciones detectadas por el modelo. |
+| Revisión humana obligatoria | Las preguntas solo se pueden copiar después de marcar "Revisé estas sugerencias…", y el texto copiado indica quién las revisó. |
+
+* **`src/services/gemini.js`**: llama a la API REST de Gemini con `fetch` y pide salida JSON con un esquema fijo.
+* **`src/services/datosParaIA.js`**: arma los datos que se envían y elimina datos personales.
+* **`src/controllers/iaController.js`**: valida permisos y devuelve la guía con la información de transparencia.
+* **`src/testing/ia.test.js`**: prueba el filtro, el cliente de Gemini con la API simulada (sin gastar cuota) y los permisos de la ruta.
+
+---
+
 ## 3. Resumen de Archivos Clave del Backend
 
 A continuación se explican los componentes fundamentales de la arquitectura:
