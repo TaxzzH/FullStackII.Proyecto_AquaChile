@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import 'dotenv/config';
 import { initDB } from './config/db.js';
+import { montarSwagger } from './docs/swagger.js';
 import apiRouter from './routes/api.js';
 
 const app = express();
@@ -30,7 +31,10 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', server: 'AquaChile Backend Express', time: new Date() });
 });
 
-// 3. Montar todas las rutas del sistema bajo el prefijo /api
+// 3. Documentación Swagger/OpenAPI (antes del router para que /api/openapi.json no caiga en el 404)
+montarSwagger(app);
+
+// 4. Montar todas las rutas del sistema bajo el prefijo /api
 app.use('/api', apiRouter);
 
 // Manejo de rutas inexistentes (404)
@@ -38,13 +42,14 @@ app.use((req, res) => {
   res.status(404).json({ error: `La ruta [${req.method}] ${req.url} no existe en este servidor.` });
 });
 
-// 4. Inicializar base de datos MySQL y arrancar el servidor
+// 5. Inicializar base de datos MySQL y arrancar el servidor
 const startServer = async () => {
   try {
     await initDB();
     app.listen(PORT, () => {
       console.log(`🚀 Servidor Express AquaChile corriendo en: http://localhost:${PORT}`);
       console.log(`📌 API disponible en: http://localhost:${PORT}/api`);
+      console.log(`📖 Documentación Swagger en: http://localhost:${PORT}/api-docs`);
     });
   } catch (error) {
     console.error('No se pudo iniciar el servidor debido a un error de base de datos:', error);

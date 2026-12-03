@@ -1,0 +1,682 @@
+// Especificación OpenAPI 3 de la API de AquaChile.
+// Se sirve en /api-docs (Swagger UI) y en /api/openapi.json.
+// Cada ruta de src/routes/api.js debe estar documentada aquí: lo comprueba src/testing/openapi.test.js.
+
+// ---------- Respuestas reutilizables ----------
+const error = (descripcion, mensaje) => ({
+  description: descripcion,
+  content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' }, example: { error: mensaje } } },
+});
+
+const E400 = (mensaje) => error('Datos inválidos', mensaje);
+const E401 = error('Falta el token JWT o expiró', 'Acceso no autorizado. Se requiere un token JWT válido.');
+const E403 = (mensaje = 'El rol (Jefatura) no tiene permisos para realizar esta acción.') =>
+  error('El rol del usuario no tiene permiso', mensaje);
+const E404 = (mensaje) => error('Recurso no encontrado', mensaje);
+const E409 = (mensaje) => error('Conflicto con el estado actual de los datos', mensaje);
+const E500 = (mensaje) => error('Error interno del servidor', mensaje);
+
+const json = (schema, example, description = 'Operación exitosa') => ({
+  description,
+  content: { 'application/json': { schema, ...(example !== undefined ? { example } : {}) } },
+});
+
+const cuerpo = (schema, example) => ({
+  required: true,
+  content: { 'application/json': { schema, example } },
+});
+
+const ref = (nombre) => ({ $ref: `#/components/schemas/${nombre}` });
+const lista = (nombre) => ({ type: 'array', items: ref(nombre) });
+const conJWT = [{ bearerAuth: [] }];
+
+const paramId = (descripcion) => ({
+  name: 'id',
+  in: 'path',
+  required: true,
+  description: descripcion,
+  schema: { type: 'integer', minimum: 1 },
+  example: 1,
+});
+
+// ---------- Ejemplos con datos ficticios ----------
+const ejemploOferta = {
+  cargo: 'Analista de Calidad de Procesos',
+  categoria: 'Calidad',
+  ubicacion: 'Puerto Montt, Los Lagos',
+  modalidad: 'Híbrida',
+  fechaPublicacion: '2026-12-01',
+  cupos: 2,
+  descripcion: 'Apoyar el control de calidad en planta de procesos.',
+  funciones: 'Registrar indicadores de calidad y coordinar auditorías internas.',
+  requisitos: 'Título técnico o profesional en alimentos o afines.',
+  beneficios: 'Seguro complementario, bono anual y transporte.',
+  sueldo: '$1.100.000 - $1.300.000 líquidos',
+  publicada: true,
+};
+
+const ejemploCandidato = {
+  nombre: 'Valentina Rojas',
+  correo: 'valentina.rojas@ejemplo.com',
+  telefono: '+56 9 1234 5678',
+  cargo: 'Operario de Planta',
+  familiaCargo: 'Producción',
+};
+
+const ejemploSolicitud = {
+  id: 3,
+  candidatoId: 2,
+  nombreCandidato: 'Valentina Rojas',
+  correo: 'valentina.rojas@ejemplo.com',
+  telefono: '+56 9 1234 5678',
+  cargo: 'Analista de Calidad de Procesos',
+  familiaCargo: 'Calidad',
+  fechaSolicitud: '2026-12-02',
+  estado: 'En proceso',
+  evaluador: 'Juan Pérez',
+  fechaEvaluacion: null,
+  observaciones: null,
+  postulacionId: 5,
+  cvNombreOriginal: 'cv-valentina-rojas.pdf',
+  ofertaId: 1,
+  cargoOferta: 'Analista de Calidad de Procesos',
+};
+
+// ---------- Especificación ----------
+export const especificacionOpenAPI = {
+  openapi: '3.0.3',
+  info: {
+    title: 'API AquaChile — Reclutamiento y Evaluación Psicolaboral',
+    version: '1.0.0',
+    description: [
+      'API REST del MVP de AquaChile (DSY1104 Full Stack II). Usa solo datos ficticios.',
+      '',
+      '**Cómo probar los endpoints protegidos:**',
+      '1. Ejecuta `POST /api/auth/login` con un usuario de prueba (por ejemplo `paula@aquachile.cl` / `AquaChile2026!`).',
+      '2. Copia el `token` de la respuesta.',
+      '3. Presiona **Authorize** (arriba a la derecha), pega el token y confirma.',
+      '',
+      '**Roles:** Administrador (todo), Analista (ofertas, candidatos y solicitudes), Evaluador (solo sus solicitudes asignadas) y Jefatura (solo lectura).',
+      'Todos los errores responden con el formato `{ "error": "mensaje" }`.',
+    ].join('\n'),
+  },
+  servers: [{ url: '/', description: 'Este servidor' }],
+  tags: [
+    { name: 'Autenticación', description: 'Login con JWT y perfil del usuario interno' },
+    { name: 'Ofertas públicas', description: 'Portal de oportunidades, sin iniciar sesión' },
+    { name: 'Ofertas (administración)', description: 'CRUD, publicación y despublicación de ofertas' },
+    { name: 'Postulaciones', description: 'Formulario público con adjunto de CV' },
+    { name: 'Candidatos', description: 'Gestión interna de candidatos' },
+    { name: 'Solicitudes y evaluaciones', description: 'Flujo de evaluación psicolaboral y descarga de CV' },
+    { name: 'Dashboard y sistema', description: 'Indicadores, estado del servidor y datos de prueba' },
+  ],
+  components: {
+    securitySchemes: {
+      bearerAuth: {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        description: 'Token obtenido en POST /api/auth/login. Expira según JWT_EXPIRES_IN (8 horas por defecto).',
+      },
+    },
+    schemas: {
+      Error: {
+        type: 'object',
+        properties: { error: { type: 'string' } },
+        required: ['error'],
+      },
+      Exito: {
+        type: 'object',
+        properties: { success: { type: 'boolean', example: true } },
+      },
+      Creado: {
+        type: 'object',
+        properties: { success: { type: 'boolean', example: true }, id: { type: 'integer', example: 7 } },
+      },
+      Usuario: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer', example: 1 },
+          nombre: { type: 'string', example: 'Paula Reyes' },
+          correo: { type: 'string', format: 'email', example: 'paula@aquachile.cl' },
+          rol: { type: 'string', enum: ['Administrador', 'Analista', 'Evaluador', 'Jefatura'] },
+        },
+      },
+      CredencialesLogin: {
+        type: 'object',
+        required: ['correo', 'password'],
+        properties: {
+          correo: { type: 'string', format: 'email' },
+          password: { type: 'string', format: 'password' },
+        },
+      },
+      OfertaEntrada: {
+        type: 'object',
+        required: [
+          'cargo', 'categoria', 'ubicacion', 'modalidad', 'fechaPublicacion', 'cupos',
+          'descripcion', 'funciones', 'requisitos', 'beneficios', 'sueldo',
+        ],
+        properties: {
+          cargo: { type: 'string', maxLength: 150 },
+          categoria: { type: 'string', maxLength: 100, description: 'Categoría o familia del cargo' },
+          ubicacion: { type: 'string', maxLength: 150 },
+          modalidad: { type: 'string', enum: ['Presencial', 'Híbrida', 'Remota'] },
+          fechaPublicacion: { type: 'string', format: 'date', description: 'Formato AAAA-MM-DD' },
+          cupos: { type: 'integer', minimum: 1 },
+          descripcion: { type: 'string' },
+          funciones: { type: 'string', description: 'Funciones principales' },
+          requisitos: { type: 'string' },
+          beneficios: { type: 'string' },
+          sueldo: { type: 'string', maxLength: 120, description: 'Sueldo o rango salarial' },
+          publicada: {
+            type: 'boolean',
+            default: false,
+            description: 'true publica la oferta en el portal; false la despublica',
+          },
+        },
+      },
+      Oferta: {
+        allOf: [
+          { type: 'object', properties: { id: { type: 'integer', example: 1 } } },
+          ref('OfertaEntrada'),
+        ],
+      },
+      CandidatoEntrada: {
+        type: 'object',
+        required: ['nombre', 'correo', 'telefono', 'cargo', 'familiaCargo'],
+        properties: {
+          nombre: { type: 'string', minLength: 3 },
+          correo: { type: 'string', format: 'email', description: 'Único por candidato' },
+          telefono: { type: 'string', description: 'Celular chileno, por ejemplo +56 9 1234 5678' },
+          cargo: { type: 'string' },
+          familiaCargo: { type: 'string' },
+        },
+      },
+      Candidato: {
+        allOf: [
+          { type: 'object', properties: { id: { type: 'integer', example: 2 } } },
+          ref('CandidatoEntrada'),
+        ],
+      },
+      Solicitud: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer' },
+          candidatoId: { type: 'integer' },
+          nombreCandidato: { type: 'string' },
+          correo: { type: 'string' },
+          telefono: { type: 'string' },
+          cargo: { type: 'string' },
+          familiaCargo: { type: 'string' },
+          fechaSolicitud: { type: 'string', format: 'date' },
+          estado: { type: 'string', enum: ['Pendiente', 'En proceso', 'Finalizada', 'Rechazada'] },
+          evaluador: { type: 'string', description: 'Nombre del profesional responsable' },
+          fechaEvaluacion: { type: 'string', format: 'date', nullable: true },
+          observaciones: { type: 'string', nullable: true },
+          postulacionId: { type: 'integer', nullable: true },
+          cvNombreOriginal: { type: 'string', nullable: true },
+          ofertaId: { type: 'integer', nullable: true },
+          cargoOferta: { type: 'string', nullable: true },
+        },
+      },
+      SolicitudEntrada: {
+        type: 'object',
+        required: ['candidatoId', 'cargo', 'familiaCargo', 'fechaSolicitud', 'evaluador'],
+        properties: {
+          candidatoId: { type: 'integer' },
+          cargo: { type: 'string' },
+          familiaCargo: { type: 'string' },
+          fechaSolicitud: { type: 'string', format: 'date', description: 'No puede ser futura' },
+          evaluador: { type: 'string', description: 'Responsable de la evaluación' },
+          observaciones: { type: 'string' },
+        },
+      },
+      EvaluacionEntrada: {
+        type: 'object',
+        required: ['estado', 'fechaEvaluacion'],
+        properties: {
+          estado: { type: 'string', enum: ['En proceso', 'Finalizada', 'Rechazada'] },
+          fechaEvaluacion: {
+            type: 'string',
+            format: 'date',
+            description: 'No puede ser anterior a la solicitud; si se cierra, tampoco futura',
+          },
+          observaciones: { type: 'string', description: 'Obligatorias al finalizar o rechazar' },
+          evaluador: { type: 'string', description: 'Opcional: reasigna el responsable' },
+        },
+      },
+      Estadisticas: {
+        type: 'object',
+        properties: {
+          candidatos: { type: 'integer' },
+          pendientes: { type: 'integer' },
+          enProceso: { type: 'integer' },
+          finalizadas: { type: 'integer' },
+          rechazadas: { type: 'integer' },
+          total: { type: 'integer' },
+        },
+      },
+    },
+  },
+  paths: {
+    // ===== Sistema =====
+    '/api/health': {
+      get: {
+        tags: ['Dashboard y sistema'],
+        summary: 'Comprobar que el servidor está activo',
+        responses: {
+          200: json(
+            { type: 'object', properties: { status: { type: 'string' }, server: { type: 'string' }, time: { type: 'string', format: 'date-time' } } },
+            { status: 'ok', server: 'AquaChile Backend Express', time: '2026-12-03T15:00:00.000Z' }
+          ),
+        },
+      },
+    },
+
+    // ===== Autenticación =====
+    '/api/auth/login': {
+      post: {
+        tags: ['Autenticación'],
+        summary: 'Iniciar sesión y obtener un JWT',
+        description: 'Valida correo y contraseña (bcrypt) y entrega un token firmado con el rol del usuario.',
+        requestBody: cuerpo(ref('CredencialesLogin'), { correo: 'paula@aquachile.cl', password: 'AquaChile2026!' }),
+        responses: {
+          200: json(
+            { type: 'object', properties: { token: { type: 'string' }, usuario: ref('Usuario') } },
+            {
+              token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
+              usuario: { id: 1, nombre: 'Paula Reyes', correo: 'paula@aquachile.cl', rol: 'Administrador' },
+            }
+          ),
+          400: E400('Debes ingresar correo y contraseña.'),
+          401: error('Correo o contraseña incorrectos', 'Credenciales inválidas.'),
+          403: error('Cuenta desactivada', 'Esta cuenta se encuentra desactivada.'),
+          500: E500('Error al iniciar sesión.'),
+        },
+      },
+    },
+    '/api/auth/me': {
+      get: {
+        tags: ['Autenticación'],
+        summary: 'Consultar el usuario del token actual',
+        security: conJWT,
+        responses: {
+          200: json({ type: 'object', properties: { usuario: ref('Usuario') } }, {
+            usuario: { id: 1, nombre: 'Paula Reyes', correo: 'paula@aquachile.cl', rol: 'Administrador' },
+          }),
+          401: E401,
+        },
+      },
+    },
+
+    // ===== Ofertas públicas =====
+    '/api/ofertas/publicadas': {
+      get: {
+        tags: ['Ofertas públicas'],
+        summary: 'Listar ofertas publicadas, con búsqueda y filtro',
+        parameters: [
+          { name: 'q', in: 'query', description: 'Busca en cargo, categoría y ubicación', schema: { type: 'string' }, example: 'calidad' },
+          { name: 'categoria', in: 'query', description: 'Filtra por categoría exacta', schema: { type: 'string' }, example: 'Calidad' },
+        ],
+        responses: {
+          200: json(lista('Oferta'), [{ id: 1, ...ejemploOferta }]),
+          500: E500('Error al consultar las ofertas publicadas.'),
+        },
+      },
+    },
+    '/api/ofertas/publicadas/{id}': {
+      get: {
+        tags: ['Ofertas públicas'],
+        summary: 'Ver el detalle de una oferta publicada',
+        parameters: [paramId('ID de la oferta')],
+        responses: {
+          200: json(ref('Oferta'), { id: 1, ...ejemploOferta }),
+          400: E400('El identificador de oferta no es válido.'),
+          404: E404('Oferta no encontrada.'),
+          500: E500('Error al consultar la oferta.'),
+        },
+      },
+    },
+
+    // ===== Ofertas (administración) =====
+    '/api/ofertas': {
+      get: {
+        tags: ['Ofertas (administración)'],
+        summary: 'Listar todas las ofertas, publicadas o no',
+        description: 'Roles: Administrador y Analista.',
+        security: conJWT,
+        responses: {
+          200: json(lista('Oferta'), [{ id: 1, ...ejemploOferta }, { id: 2, ...ejemploOferta, cargo: 'Operario de Planta', publicada: false }]),
+          401: E401,
+          403: E403(),
+          500: E500('Error al consultar las ofertas.'),
+        },
+      },
+      post: {
+        tags: ['Ofertas (administración)'],
+        summary: 'Crear una oferta',
+        description: 'Roles: Administrador y Analista. Con `publicada: true` aparece de inmediato en el portal público.',
+        security: conJWT,
+        requestBody: cuerpo(ref('OfertaEntrada'), ejemploOferta),
+        responses: {
+          201: json(ref('Creado'), { success: true, id: 7 }, 'Oferta creada'),
+          400: E400('El campo "requisitos" es obligatorio.'),
+          401: E401,
+          403: E403('El rol (Evaluador) no tiene permisos para realizar esta acción.'),
+          500: E500('Error al crear la oferta.'),
+        },
+      },
+    },
+    '/api/ofertas/{id}': {
+      get: {
+        tags: ['Ofertas (administración)'],
+        summary: 'Consultar una oferta',
+        description: 'Roles: Administrador y Analista.',
+        security: conJWT,
+        parameters: [paramId('ID de la oferta')],
+        responses: {
+          200: json(ref('Oferta'), { id: 1, ...ejemploOferta }),
+          400: E400('El identificador de oferta no es válido.'),
+          401: E401,
+          403: E403(),
+          404: E404('Oferta no encontrada.'),
+          500: E500('Error al consultar la oferta.'),
+        },
+      },
+      put: {
+        tags: ['Ofertas (administración)'],
+        summary: 'Editar, publicar o despublicar una oferta',
+        description: 'Roles: Administrador y Analista. Reemplaza todos los campos; para despublicar envía la oferta con `publicada: false`.',
+        security: conJWT,
+        parameters: [paramId('ID de la oferta')],
+        requestBody: cuerpo(ref('OfertaEntrada'), { ...ejemploOferta, publicada: false }),
+        responses: {
+          200: json(ref('Exito'), { success: true }),
+          400: E400('La modalidad debe ser una de estas opciones: Presencial, Híbrida, Remota.'),
+          401: E401,
+          403: E403(),
+          404: E404('Oferta no encontrada.'),
+          500: E500('Error al actualizar la oferta.'),
+        },
+      },
+      delete: {
+        tags: ['Ofertas (administración)'],
+        summary: 'Eliminar una oferta sin postulaciones',
+        description: 'Roles: Administrador y Analista. Si la oferta ya tiene postulaciones, se rechaza para conservar el historial.',
+        security: conJWT,
+        parameters: [paramId('ID de la oferta')],
+        responses: {
+          200: json(ref('Exito'), { success: true }),
+          400: E400('El identificador de oferta no es válido.'),
+          401: E401,
+          403: E403(),
+          404: E404('Oferta no encontrada.'),
+          409: E409('La oferta tiene postulaciones asociadas. Despublícala para conservar su historial.'),
+          500: E500('Error al eliminar la oferta.'),
+        },
+      },
+    },
+
+    // ===== Postulaciones =====
+    '/api/postulaciones': {
+      post: {
+        tags: ['Postulaciones'],
+        summary: 'Postular a una oferta adjuntando el CV (público)',
+        description: [
+          'No requiere sesión. En una sola transacción registra o actualiza el candidato, crea su solicitud en estado **Pendiente**',
+          'y la postulación vinculada a la oferta. El CV se guarda en una carpeta privada con el nombre del postulante y un identificador único.',
+          '',
+          'Validaciones del CV: PDF, DOC o DOCX; máximo 5 MB; la extensión y el contenido real del archivo deben coincidir.',
+        ].join('\n'),
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                required: ['nombre', 'correo', 'telefono', 'ofertaId', 'cv'],
+                properties: {
+                  nombre: { type: 'string', minLength: 3, example: 'Valentina Rojas' },
+                  correo: { type: 'string', format: 'email', example: 'valentina.rojas@ejemplo.com' },
+                  telefono: { type: 'string', example: '+56 9 1234 5678' },
+                  ofertaId: { type: 'integer', example: 1 },
+                  cv: { type: 'string', format: 'binary', description: 'CV ficticio en PDF, DOC o DOCX (máx. 5 MB)' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          201: json(
+            {
+              type: 'object',
+              properties: {
+                success: { type: 'boolean' },
+                mensaje: { type: 'string' },
+                candidatoId: { type: 'integer' },
+                solicitudId: { type: 'integer' },
+                postulacionId: { type: 'integer' },
+              },
+            },
+            { success: true, mensaje: '¡Postulación enviada con éxito!', candidatoId: 2, solicitudId: 3, postulacionId: 5 },
+            'Postulación registrada'
+          ),
+          400: E400('El CV debe ser un archivo PDF, DOC o DOCX.'),
+          404: E404('La oferta no existe o ya no está publicada.'),
+          409: E409('Ya existe una postulación tuya para esta oferta.'),
+          500: E500('Ocurrió un error en el servidor al registrar la postulación.'),
+        },
+      },
+    },
+
+    // ===== Candidatos =====
+    '/api/candidatos': {
+      get: {
+        tags: ['Candidatos'],
+        summary: 'Listar candidatos',
+        description: 'Cualquier usuario interno con sesión.',
+        security: conJWT,
+        responses: {
+          200: json(lista('Candidato'), [{ id: 2, ...ejemploCandidato }]),
+          401: E401,
+          500: E500('Error al consultar candidatos en la base de datos.'),
+        },
+      },
+      post: {
+        tags: ['Candidatos'],
+        summary: 'Registrar un candidato',
+        description: 'Roles: Administrador y Analista.',
+        security: conJWT,
+        requestBody: cuerpo(ref('CandidatoEntrada'), ejemploCandidato),
+        responses: {
+          201: json(ref('Creado'), { success: true, id: 8 }, 'Candidato creado'),
+          400: E400('El teléfono debe ser un celular chileno.'),
+          401: E401,
+          403: E403(),
+          409: E409('Ya existe un candidato registrado con este correo electrónico.'),
+          500: E500('Error al registrar el candidato.'),
+        },
+      },
+    },
+    '/api/candidatos/{id}': {
+      put: {
+        tags: ['Candidatos'],
+        summary: 'Editar un candidato',
+        description: 'Roles: Administrador y Analista.',
+        security: conJWT,
+        parameters: [paramId('ID del candidato')],
+        requestBody: cuerpo(ref('CandidatoEntrada'), { ...ejemploCandidato, telefono: '+56 9 8765 4321' }),
+        responses: {
+          200: json(ref('Exito'), { success: true }),
+          400: E400('El correo electrónico no es válido.'),
+          401: E401,
+          403: E403(),
+          404: E404('Candidato no encontrado.'),
+          409: E409('Ya existe un candidato registrado con este correo electrónico.'),
+          500: E500('Error al actualizar el candidato.'),
+        },
+      },
+    },
+
+    // ===== Solicitudes y evaluaciones =====
+    '/api/solicitudes': {
+      get: {
+        tags: ['Solicitudes y evaluaciones'],
+        summary: 'Listar solicitudes de evaluación',
+        description: 'Cualquier usuario interno con sesión. Un Evaluador solo recibe las solicitudes asignadas a él.',
+        security: conJWT,
+        parameters: [
+          {
+            name: 'estado',
+            in: 'query',
+            description: 'Filtra por estado',
+            schema: { type: 'string', enum: ['Pendiente', 'En proceso', 'Finalizada', 'Rechazada'] },
+          },
+        ],
+        responses: {
+          200: json(lista('Solicitud'), [ejemploSolicitud]),
+          401: E401,
+          500: E500('Error al consultar las solicitudes.'),
+        },
+      },
+      post: {
+        tags: ['Solicitudes y evaluaciones'],
+        summary: 'Crear una solicitud de evaluación',
+        description: 'Roles: Administrador y Analista. La solicitud nace en estado Pendiente.',
+        security: conJWT,
+        requestBody: cuerpo(ref('SolicitudEntrada'), {
+          candidatoId: 2,
+          cargo: 'Operario de Planta',
+          familiaCargo: 'Producción',
+          fechaSolicitud: '2026-12-02',
+          evaluador: 'Juan Pérez',
+          observaciones: 'Prioridad alta por temporada.',
+        }),
+        responses: {
+          201: json(ref('Creado'), { success: true, id: 9 }, 'Solicitud creada'),
+          400: E400('La fecha de solicitud no puede ser futura.'),
+          401: E401,
+          403: E403(),
+          500: E500('Error al crear la solicitud.'),
+        },
+      },
+    },
+    '/api/solicitudes/{id}': {
+      get: {
+        tags: ['Solicitudes y evaluaciones'],
+        summary: 'Ver el detalle de una solicitud',
+        description: 'Incluye la oferta y el nombre del CV si nació de una postulación. Un Evaluador solo ve las suyas.',
+        security: conJWT,
+        parameters: [paramId('ID de la solicitud')],
+        responses: {
+          200: json(ref('Solicitud'), ejemploSolicitud),
+          401: E401,
+          403: E403('Solo puedes consultar solicitudes asignadas a ti.'),
+          404: E404('Solicitud no encontrada.'),
+          500: E500('Error al consultar la solicitud.'),
+        },
+      },
+    },
+    '/api/solicitudes/{id}/cv': {
+      get: {
+        tags: ['Solicitudes y evaluaciones'],
+        summary: 'Descargar el CV de la postulación',
+        description: 'Administrador y Analista pueden descargar cualquier CV; un Evaluador solo el de sus solicitudes. Jefatura no tiene acceso.',
+        security: conJWT,
+        parameters: [paramId('ID de la solicitud')],
+        responses: {
+          200: {
+            description: 'Archivo del CV',
+            content: {
+              'application/pdf': { schema: { type: 'string', format: 'binary' } },
+              'application/msword': { schema: { type: 'string', format: 'binary' } },
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.document': {
+                schema: { type: 'string', format: 'binary' },
+              },
+            },
+          },
+          401: E401,
+          403: E403('Solo el evaluador asignado puede descargar este CV.'),
+          404: E404('No hay un CV asociado a esta solicitud.'),
+          500: E500('Error al preparar la descarga del CV.'),
+        },
+      },
+    },
+    '/api/solicitudes/{id}/iniciar': {
+      patch: {
+        tags: ['Solicitudes y evaluaciones'],
+        summary: 'Iniciar la evaluación (Pendiente → En proceso)',
+        description: 'Roles: Administrador y el Evaluador asignado. Solo funciona si la solicitud está Pendiente.',
+        security: conJWT,
+        parameters: [paramId('ID de la solicitud')],
+        responses: {
+          200: json(
+            { type: 'object', properties: { success: { type: 'boolean' }, mensaje: { type: 'string' } } },
+            { success: true, mensaje: 'Evaluación iniciada exitosamente.' }
+          ),
+          401: E401,
+          403: E403('Solo el evaluador asignado puede iniciar esta evaluación.'),
+          404: E404('Solicitud no encontrada.'),
+          409: E409('La solicitud ya está en estado "Finalizada".'),
+          500: E500('Error al actualizar el estado de la solicitud.'),
+        },
+      },
+    },
+    '/api/solicitudes/{id}/evaluar': {
+      patch: {
+        tags: ['Solicitudes y evaluaciones'],
+        summary: 'Registrar la evaluación y cambiar el estado',
+        description: 'Roles: Administrador y el Evaluador asignado.',
+        security: conJWT,
+        parameters: [paramId('ID de la solicitud')],
+        requestBody: cuerpo(ref('EvaluacionEntrada'), {
+          estado: 'Finalizada',
+          fechaEvaluacion: '2026-12-03',
+          observaciones: 'Perfil adecuado al cargo. Buena comunicación y trabajo en equipo.',
+        }),
+        responses: {
+          200: json(
+            { type: 'object', properties: { success: { type: 'boolean' }, mensaje: { type: 'string' } } },
+            { success: true, mensaje: 'Evaluación guardada como Finalizada.' }
+          ),
+          400: E400('Las observaciones son obligatorias al finalizar o rechazar.'),
+          401: E401,
+          403: E403('Solo el evaluador asignado puede evaluar esta solicitud.'),
+          404: E404('Solicitud no encontrada.'),
+          500: E500('Error al registrar la evaluación en la base de datos.'),
+        },
+      },
+    },
+
+    // ===== Dashboard =====
+    '/api/estadisticas': {
+      get: {
+        tags: ['Dashboard y sistema'],
+        summary: 'Indicadores del dashboard',
+        security: conJWT,
+        responses: {
+          200: json(ref('Estadisticas'), { candidatos: 6, pendientes: 2, enProceso: 1, finalizadas: 2, rechazadas: 1, total: 6 }),
+          401: E401,
+          500: E500('Error al calcular estadísticas.'),
+        },
+      },
+    },
+    '/api/reset': {
+      post: {
+        tags: ['Dashboard y sistema'],
+        summary: 'Restaurar los datos de prueba',
+        description: 'Solo Administrador. Borra candidatos, solicitudes y postulaciones y vuelve a cargar los datos ficticios iniciales.',
+        security: conJWT,
+        responses: {
+          200: json(
+            { type: 'object', properties: { success: { type: 'boolean' }, mensaje: { type: 'string' } } },
+            { success: true, mensaje: 'Base de datos restaurada con datos iniciales.' }
+          ),
+          401: E401,
+          403: E403('El rol (Analista) no tiene permisos para realizar esta acción.'),
+          500: E500('Error al resetear datos de prueba.'),
+        },
+      },
+    },
+  },
+};

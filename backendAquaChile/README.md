@@ -46,7 +46,31 @@ La base de datos se ejecuta localmente mediante **Laragon**:
    Base de datos [aquachile_db] y tablas listas en MySQL (Laragon).
    Servidor Express AquaChile corriendo en: http://localhost:3000
    API disponible en: http://localhost:3000/api
+   Documentación Swagger en: http://localhost:3000/api-docs
    ```
+
+---
+
+## Documentación de la API (Swagger / OpenAPI)
+
+Con el backend levantado, abre **<http://localhost:3000/api-docs>**. Ahí está cada endpoint con sus parámetros, validaciones, ejemplos y códigos de error, y se puede probar desde el navegador:
+
+1. Abre `POST /api/auth/login`, presiona **Try it out** y ejecuta el ejemplo (`paula@aquachile.cl` / `AquaChile2026!`).
+2. Copia el `token` de la respuesta.
+3. Presiona **Authorize**, pega el token y confirma. Desde ahí los endpoints protegidos (con candado) envían el JWT.
+
+| Usuario de prueba | Rol |
+| :--- | :--- |
+| `paula@aquachile.cl` | Administrador |
+| `sofia@aquachile.cl` | Analista |
+| `juan@aquachile.cl`, `camila@aquachile.cl`, `rodrigo@aquachile.cl` | Evaluador |
+| `marta@aquachile.cl` | Jefatura |
+
+Todos usan la contraseña ficticia `AquaChile2026!`. La especificación en JSON está en <http://localhost:3000/api/openapi.json> (sirve para importarla en Postman).
+
+* **`src/docs/openapi.js`**: especificación OpenAPI 3 escrita a mano.
+* **`src/docs/swagger.js`**: publica Swagger UI y el JSON.
+* **`src/testing/openapi.test.js`**: falla si una ruta de `src/routes/api.js` queda sin documentar, si una ruta protegida no declara el JWT o si un error no tiene ejemplo.
 
 ---
 
