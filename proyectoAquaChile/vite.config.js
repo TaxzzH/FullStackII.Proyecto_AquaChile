@@ -14,10 +14,17 @@ export default defineConfig(({ mode }) => {
       'process.env.RESEND_API_KEY': JSON.stringify(env.RESEND_API_KEY),
       'process.env.RESEND_BASE_URL': JSON.stringify('/resend-api'),
       'process.env.CORREO_PRUEBA': JSON.stringify(env.CORREO_PRUEBA),
+      'process.env.GOOGLE_CALENDAR_ID': JSON.stringify(env.GOOGLE_CALENDAR_ID),
+      'process.env.GOOGLE_ACCESS_TOKEN': JSON.stringify(env.GOOGLE_ACCESS_TOKEN),
     },
     server: {
-      // El navegador bloquea api.resend.com por CORS: Vite reenvía /resend-api hacia Resend
+      // El navegador bloquea las APIs externas por CORS: Vite reenvía cada ruta a su servicio
       proxy: {
+        '/gcal-api': {
+          target: 'https://www.googleapis.com',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/gcal-api/, ''),
+        },
         '/resend-api': {
           target: 'https://api.resend.com',
           changeOrigin: true,

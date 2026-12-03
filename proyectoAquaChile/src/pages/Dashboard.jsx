@@ -5,6 +5,7 @@ import EstadoCarga from "../components/molecules/EstadoCarga";
 import TarjetaIndicador from "../components/molecules/TarjetaIndicador";
 import { useCarga } from "../hooks/useCarga";
 import { obtenerCandidatos, obtenerEstadisticas, obtenerSolicitudes, resetearDatosBD } from "../services/api";
+import { agendarCita } from "../services/googleCalendarService";
 import { enviarPostulacion } from "../services/resendService";
 import { descargarJSON, estructurarDatos } from "../utils/exportar";
 import { puede } from "../utils/permisos";
@@ -13,6 +14,27 @@ function Dashboard({ usuario }) {
   const { datos: stats, cargando, error, recargar } = useCarga(obtenerEstadisticas);
   const [aviso, setAviso] = useState(null);
   const [enviandoCorreo, setEnviandoCorreo] = useState(false);
+  const [mensaje, setMensaje] = useState("");
+  const [agendando, setAgendando] = useState(false);
+
+  // Crea la cita de prueba en Google Calendar y muestra el ID del evento o el error
+  async function handleAgendarCita() {
+    setAgendando(true);
+    setMensaje("Agendando cita en Google Calendar...");
+
+    try {
+      const { data, error } = await agendarCita();
+      if (error) {
+        setMensaje(`Error al agendar: ${error.message}`);
+        return;
+      }
+      setMensaje(`Cita agendada con éxito (ID: ${data?.id})`);
+    } catch {
+      setMensaje("Ocurrió un error al intentar agendar la cita.");
+    } finally {
+      setAgendando(false);
+    }
+  }
 
   // Envía el correo de prueba con Resend y muestra el resultado en el aviso
   const handleEnviarCorreo = async () => {
@@ -88,6 +110,9 @@ function Dashboard({ usuario }) {
         <Button variant="outline-secondary" size="sm" onClick={handleEnviarCorreo} disabled={enviandoCorreo}>
           {enviandoCorreo ? "Enviando correo..." : "Enviar correo de prueba"}
         </Button>
+        <Button variant="outline-secondary" size="sm" onClick={handleAgendarCita} disabled={agendando}>
+          {agendando ? "Agendando..." : "Agendar cita de prueba"}
+        </Button>
         {puede(usuario, "reiniciarDatos") && (
           <>
             <Button variant="outline-secondary" size="sm" onClick={handleExportar}>Exportar datos (JSON)</Button>
@@ -95,6 +120,10 @@ function Dashboard({ usuario }) {
           </>
         )}
       </div>
+
+      {mensaje && (
+        <Alert variant="info" className="mt-3 mb-0" dismissible onClose={() => setMensaje("")}>{mensaje}</Alert>
+      )}
     </Container>
   );
 }
