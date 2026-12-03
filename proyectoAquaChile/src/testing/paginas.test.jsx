@@ -3,11 +3,21 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import CandidatoForm from '../pages/CandidatoForm';
+import DetalleOferta from '../pages/DetalleOferta';
+import OfertaForm from '../pages/OfertaForm';
+import OfertasAdmin from '../pages/OfertasAdmin';
+import OfertasPublicas from '../pages/OfertasPublicas';
 import RellenarNuevoFormulario from '../pages/RellenarNuevoFormulario';
 import Resumen from '../pages/Resumen';
 import SolicitudDetalle from '../pages/SolicitudDetalle';
 import Solicitudes from '../pages/Solicitudes';
-import { obtenerCandidatos, obtenerSolicitud, obtenerSolicitudes, simularSinConexion } from './apiFalsa';
+import {
+  obtenerCandidatos,
+  obtenerOfertasPublicadas,
+  obtenerSolicitud,
+  obtenerSolicitudes,
+  simularSinConexion,
+} from './apiFalsa';
 
 // Mock de la API: las páginas reciben datos fijos, sin backend
 vi.mock('../services/api', () => import('./apiFalsa'));
@@ -162,38 +172,129 @@ describe('CandidatoForm', () => {
 
 describe('RellenarNuevoFormulario', () => {
   const completar = async (correo) => {
-    await userEvent.type(screen.getByLabelText('Nombre'), 'Ana Ficticia');
+    await userEvent.type(await screen.findByLabelText('Nombre completo'), 'Ana Ficticia');
     await userEvent.type(screen.getByLabelText('Correo electrónico'), correo);
     await userEvent.type(screen.getByLabelText('Teléfono'), '+56 9 1111 2222');
-    await userEvent.type(screen.getByLabelText('Cargo al que postula'), 'Buzo');
-    await userEvent.selectOptions(screen.getByLabelText('Familia de cargo'), 'Operaciones');
+    const cv = new File(['%PDF-1.4 ejemplo'], 'CV-Ana.pdf', { type: 'application/pdf' });
+    await userEvent.upload(screen.getByLabelText(/Adjuntar CV/), cv);
     await userEvent.click(screen.getByRole('button', { name: 'Enviar postulación' }));
   };
 
   test('registra al postulante y crea su solicitud Pendiente', async () => {
-    render(<RellenarNuevoFormulario tema="light" />);
+    render(
+      <MemoryRouter initialEntries={['/rellenarNuevoFormulario?ofertaId=1']}>
+        <Routes>
+          <Route path="/rellenarNuevoFormulario" element={<RellenarNuevoFormulario tema="light" />} />
+        </Routes>
+      </MemoryRouter>
+    );
 
     await completar('ana@ejemplo.cl');
 
     expect(await screen.findByText('Recibimos tu postulación')).toBeTruthy();
-    expect((await obtenerSolicitudes()).at(-1)).toMatchObject({ nombreCandidato: 'Ana Ficticia', estado: 'Pendiente' });
+    expect((await obtenerSolicitudes()).at(-1)).toMatchObject({
+      nombreCandidato: 'Ana Ficticia',
+      estado: 'Pendiente',
+      cargo: 'Operador de Planta',
+      cvNombreOriginal: 'CV-Ana.pdf',
+      ofertaId: 1,
+    });
   });
 
-  test('muestra el error del servidor y conserva lo escrito', async () => {
-    render(<RellenarNuevoFormulario tema="light" />);
+  test('muestra un error de envío y conserva lo escrito', async () => {
+    render(
+      <MemoryRouter initialEntries={['/rellenarNuevoFormulario?ofertaId=1']}>
+        <Routes>
+          <Route path="/rellenarNuevoFormulario" element={<RellenarNuevoFormulario tema="light" />} />
+        </Routes>
+      </MemoryRouter>
+    );
 
-    await completar('mgonzalez@ejemplo.cl');
-
-    expect(await screen.findByText('Correo repetido en el servidor.')).toBeTruthy();
-    expect(screen.getByLabelText('Nombre').value).toBe('Ana Ficticia');
-  });
-
-  test('explica el problema si no hay conexión', async () => {
+    await screen.findByText('Operador de Planta');
     simularSinConexion();
-    render(<RellenarNuevoFormulario tema="light" />);
-
     await completar('ana@ejemplo.cl');
 
     expect(await screen.findByText(/No se pudo conectar/)).toBeTruthy();
+    expect(screen.getByLabelText('Nombre completo').value).toBe('Ana Ficticia');
+  });
+
+  test('pide seleccionar una oferta antes de postular', () => {
+    render(<MemoryRouter><RellenarNuevoFormulario tema="light" /></MemoryRouter>);
+    expect(screen.getByText(/Primero selecciona una oferta/)).toBeTruthy();
+  });
+
+  test('requiere adjuntar un CV antes de enviar', async () => {
+    render(
+      <MemoryRouter initialEntries={['/rellenarNuevoFormulario?ofertaId=1']}>
+        <Routes>
+          <Route path="/rellenarNuevoFormulario" element={<RellenarNuevoFormulario tema="light" />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await userEvent.type(await screen.findByLabelText('Nombre completo'), 'Ana Ficticia');
+    await userEvent.type(screen.getByLabelText('Correo electrónico'), 'ana@ejemplo.cl');
+    await userEvent.type(screen.getByLabelText('Teléfono'), '+56 9 1111 2222');
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar postulación' }));
+
+    expect(await screen.findByText('Adjunta tu CV para enviar la postulación.')).toBeTruthy();
+  });
+});
+
+describe('Ofertas públicas y administración', () => {
+  test('busca y abre solo ofertas publicadas', async () => {
+    render(
+      <MemoryRouter initialEntries={['/ofertas']}>
+        <Routes>
+          <Route path="/ofertas" element={<OfertasPublicas />} />
+          <Route path="/ofertas/:id" element={<DetalleOferta />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Operador de Planta')).toBeTruthy();
+    expect(screen.queryByText('Analista de Calidad')).toBeNull();
+    await userEvent.type(screen.getByLabelText('Buscar ofertas'), 'puerto montt');
+    expect(screen.getByText('Operador de Planta')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Ver oferta' }));
+    expect(await screen.findByText('Funciones principales')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Postular a esta oferta' }).getAttribute('href'))
+      .toBe('/rellenarNuevoFormulario?ofertaId=1');
+  });
+
+  test('permite publicar y despublicar una oferta desde administración', async () => {
+    render(<MemoryRouter><OfertasAdmin /></MemoryRouter>);
+
+    await screen.findByText('Analista de Calidad');
+    await userEvent.click(screen.getByRole('button', { name: 'Publicar' }));
+    expect(await screen.findByText('La oferta "Analista de Calidad" quedó publicada.')).toBeTruthy();
+    expect((await obtenerOfertasPublicadas()).some((oferta) => oferta.id === 2)).toBe(true);
+
+    await userEvent.click(screen.getAllByRole('button', { name: 'Despublicar' })[1]);
+    expect(await screen.findByText('La oferta "Analista de Calidad" quedó despublicada.')).toBeTruthy();
+    expect((await obtenerOfertasPublicadas()).some((oferta) => oferta.id === 2)).toBe(false);
+  });
+
+  test('crea una oferta desde el formulario administrativo', async () => {
+    render(
+      <MemoryRouter initialEntries={['/ofertas/administracion/nueva']}>
+        <Routes>
+          <Route path="/ofertas/administracion/nueva" element={<OfertaForm />} />
+          <Route path="/ofertas/administracion" element={<p>Lista de ofertas</p>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await userEvent.type(screen.getByLabelText('Cargo'), 'Analista de Personas');
+    await userEvent.selectOptions(screen.getByLabelText('Categoría / familia'), 'Administración');
+    await userEvent.type(screen.getByLabelText('Ubicación'), 'Puerto Montt');
+    await userEvent.type(screen.getByLabelText('Descripción'), 'Descripción de prueba');
+    await userEvent.type(screen.getByLabelText('Funciones principales'), 'Funciones de prueba');
+    await userEvent.type(screen.getByLabelText('Requisitos'), 'Requisitos de prueba');
+    await userEvent.type(screen.getByLabelText('Beneficios'), 'Beneficios de prueba');
+    await userEvent.type(screen.getByLabelText('Sueldo o rango salarial'), '$900.000');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar oferta' }));
+
+    expect(await screen.findByText('Lista de ofertas')).toBeTruthy();
   });
 });

@@ -1,6 +1,6 @@
 # Backend - Proyecto AquaChile (Node.js + Express + MySQL)
 
-Servidor API REST desarrollado con **Express** y **MySQL 2 (Promise)** para la gestión y persistencia de postulantes y evaluaciones psicolaborales de AquaChile.
+Servidor API REST desarrollado con **Express** y **MySQL 2 (Promise)** para administrar ofertas, postulaciones con CV y evaluaciones psicolaborales de AquaChile.
 
 ---
 
@@ -13,7 +13,8 @@ La base de datos se ejecuta localmente mediante **Laragon**:
 3. Verifica que el servicio **MySQL** figure activo en el puerto **`3306`**.
 4. **¡Listo!** No necesitas crear manualmente la base de datos ni las tablas:
    * Al iniciar el backend, el código crea automáticamente la base de datos `aquachile_db`.
-   * Si las tablas `candidatos` y `solicitudes` están vacías, inserta registros iniciales de prueba para que el sistema funcione de inmediato.
+   * Crea las tablas `usuarios`, `ofertas`, `candidatos`, `solicitudes` y `postulaciones`.
+   * Inserta usuarios, ofertas y datos iniciales de prueba cuando corresponde.
 
 > **Credenciales por defecto en Laragon:**
 > * **Host:** `localhost` (127.0.0.1)
@@ -56,22 +57,21 @@ A continuación se explican los componentes fundamentales de la arquitectura:
 ### 1. Servidor y Configuración
 * **`src/app.js`**: Punto de entrada del servidor Express. Configura los middlewares globales:
   * **CORS:** Permite peticiones cruzadas desde el frontend de React (`http://localhost:5173`).
-  * **express.json:** Procesa peticiones con cuerpo en formato JSON (`req.body`).
+  * **express.json:** Procesa peticiones con cuerpo en formato JSON (`req.body`); la carga CV usa `multipart/form-data`.
   * **Rutas:** Monta los endpoints bajo el prefijo `/api`.
   * **Arranque:** Conecta a MySQL e inicia el listener en el puerto 3000.
 * **`.env`** (opcional, se crea copiando `.env.example` y no se sube al repositorio): Archivo de variables de entorno con las credenciales de conexión (`PORT`, `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_PORT`). Permite cambiar credenciales sin tocar el código fuente.
-* **`package.json`**: Define los scripts (`dev`, `start`), el tipo de módulo ES (`"type": "module"`) y las dependencias (`express`, `mysql2`, `cors`, `dotenv`, `nodemon`).
+* **`package.json`**: Define los scripts (`dev`, `start`, `test`), el tipo de módulo ES (`"type": "module"`) y las dependencias del backend.
 
 ### 2. Base de Datos y Persistencia
-* **`src/config/db.js`**: Gestiona la conexión con MySQL mediante un Pool de conexiones (`mysql2/promise`). Incluye:
-  * Creación automática de la base de datos `aquachile_db` si no existe.
-  * Creación automática de las tablas relacionales:
-    * `candidatos` (id, nombre, correo único, teléfono, cargo, familiaCargo).
-    * `solicitudes` (id, candidatoId foránea, fechaSolicitud, estado, evaluador, fechaEvaluacion, observaciones).
+* **`src/config/db.js`**: Gestiona la conexión con MySQL mediante un Pool (`mysql2/promise`) y variables de entorno. Incluye:
+  * Creación automática de la base de datos local; para una BD administrada se puede configurar `DB_SKIP_CREATE=true` y `DB_SSL=true` cuando corresponda.
+  * Tablas relacionales de usuarios, ofertas, candidatos, solicitudes y postulaciones. Las postulaciones vinculan oferta, candidato, solicitud y metadatos del CV.
   * Función `sembrarDatosIniciales()` para poblar la base de datos al arrancar por primera vez o al usar el botón de reinicio.
+* **`src/services/archivoCV.js`** y **`src/middlewares/subidaCV.js`**: Guardan CV en el directorio privado `UPLOADS_DIR`, validan formato/tamaño y resuelven rutas relativas para facilitar cambiar el backend de almacenamiento sin modificar la BD.
 
 ### 3. Rutas y Controladores
-* **`src/routes/api.js`**: Mapea las URLs y los métodos HTTP (GET, POST, PUT, PATCH) con sus respectivos controladores.
+* **`src/routes/api.js`**: Mapea las rutas públicas y protegidas; las operaciones internas usan JWT y permisos por rol.
 * **`src/controllers/postulacionController.js`**: Contiene la lógica del negocio y las consultas SQL:
   * `crearPostulacion`: Valida campos, registra al candidato e inserta su solicitud en estado *"Pendiente"*.
   * `obtenerCandidatos`: Retorna la lista de postulantes y el estado de su solicitud.
@@ -87,15 +87,27 @@ A continuación se explican los componentes fundamentales de la arquitectura:
 
 | Método | Ruta | Descripción |
 | :--- | :--- | :--- |
-| **POST** | `/api/postulaciones` | Recibe la postulación del formulario público y crea el candidato con su solicitud *Pendiente*. |
+| **GET** | `/api/ofertas/publicadas` | Lista ofertas publicadas; acepta búsqueda `?q=` y filtro `?categoria=`. |
+| **GET** | `/api/ofertas/publicadas/:id` | Devuelve el detalle público de una oferta publicada. |
+| **GET** | `/api/ofertas` | Lista ofertas para usuarios internos autenticados. |
+| **GET** | `/api/ofertas/:id` | Consulta una oferta desde el panel interno. |
+| **POST** | `/api/ofertas` | Crea una oferta (Administrador o Analista). |
+| **PUT** | `/api/ofertas/:id` | Edita o publica/despublica una oferta (Administrador o Analista). |
+| **DELETE** | `/api/ofertas/:id` | Elimina una oferta sin postulaciones asociadas; de lo contrario debe despublicarse para conservar el historial. |
+| **POST** | `/api/postulaciones` | Recibe `multipart/form-data` (`nombre`, `correo`, `telefono`, `ofertaId`, `cv`) y guarda candidato, solicitud y postulación vinculados. CV PDF/DOC/DOCX, máximo 5 MB. |
 | **GET** | `/api/candidatos` | Lista los candidatos registrados. |
 | **POST** | `/api/candidatos` | Registra un candidato desde el sistema interno. |
 | **PUT** | `/api/candidatos/:id` | Actualiza los datos de un candidato. |
 | **GET** | `/api/solicitudes` | Lista las solicitudes de evaluación (acepta parámetro opcional `?estado=En proceso`, etc.). |
 | **POST** | `/api/solicitudes` | Crea una solicitud para un candidato existente. |
 | **GET** | `/api/solicitudes/:id` | Devuelve el detalle de una solicitud. |
+| **GET** | `/api/solicitudes/:id/cv` | Descarga el CV con autenticación; Admin/Analista pueden acceder y Evaluador solo a solicitudes asignadas. |
 | **PATCH** | `/api/solicitudes/:id/iniciar` | Cambia una solicitud *"Pendiente"* a *"En proceso"*. |
 | **PATCH** | `/api/solicitudes/:id/evaluar` | Guarda la evaluación como *"En proceso"*, *"Finalizada"* o *"Rechazada"*. |
 | **GET** | `/api/estadisticas` | Devuelve los contadores en tiempo real para el panel principal. |
 | **POST** | `/api/reset` | Restaura los datos iniciales de prueba en MySQL. |
 | **GET** | `/api/health` | Comprobación de estado del servidor. |
+
+Los archivos no se sirven como contenido estático. Configura `UPLOADS_DIR` para un directorio privado persistente y excluido de Git. Si se despliega en una plataforma con disco efímero, se debe añadir un volumen persistente o almacenamiento de objetos antes de usar el flujo de CV.
+
+Las pruebas de backend se ejecutan con `npm test`.

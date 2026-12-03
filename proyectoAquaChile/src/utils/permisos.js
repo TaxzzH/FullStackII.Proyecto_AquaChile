@@ -16,3 +16,7 @@ export const solicitudesVisibles = (usuario, solicitudes) =>
 
 export const puedeEvaluar = (usuario, solicitud) =>
   puede(usuario, "evaluar") && solicitudesVisibles(usuario, [solicitud]).length > 0;
+
+export const puedeDescargarCV = (usuario, solicitud) =>
+  ["Administrador", "Analista"].includes(usuario?.rol) ||
+  (usuario?.rol === "Evaluador" && puedeEvaluar(usuario, solicitud));

@@ -6,8 +6,8 @@ import EstadoCarga from '../components/molecules/EstadoCarga';
 import FormularioEvaluacion from '../components/organisms/FormularioEvaluacion';
 import PlantillaPagina from '../components/templates/PlantillaPagina';
 import { useCarga } from '../hooks/useCarga';
-import { evaluarSolicitud, iniciarEvaluacion, obtenerSolicitud } from '../services/api';
-import { puedeEvaluar, solicitudesVisibles } from '../utils/permisos';
+import { descargarCV, evaluarSolicitud, iniciarEvaluacion, obtenerSolicitud } from '../services/api';
+import { puedeDescargarCV, puedeEvaluar, solicitudesVisibles } from '../utils/permisos';
 
 function Dato({ etiqueta, children }) {
   return (
@@ -24,6 +24,7 @@ function SolicitudDetalle({ usuario }) {
   const { datos, cargando, error, recargar } = useCarga(cargar);
   const [evaluando, setEvaluando] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const [descargandoCV, setDescargandoCV] = useState(false);
   const [errorAccion, setErrorAccion] = useState('');
 
   // Un evaluador solo puede abrir las solicitudes que tiene asignadas
@@ -41,6 +42,27 @@ function SolicitudDetalle({ usuario }) {
       setErrorAccion(err.message);
     } finally {
       setEnviando(false);
+    }
+  };
+
+  const handleDescargarCV = async () => {
+    if (!solicitud) return;
+    setDescargandoCV(true);
+    setErrorAccion('');
+    try {
+      const archivo = await descargarCV(solicitud.id);
+      const url = URL.createObjectURL(archivo);
+      const enlace = document.createElement('a');
+      enlace.href = url;
+      enlace.download = (solicitud.cvNombreOriginal || `CV-${solicitud.nombreCandidato}`).replace(/[\\/]/g, '_');
+      document.body.appendChild(enlace);
+      enlace.click();
+      enlace.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setErrorAccion(err.message);
+    } finally {
+      setDescargandoCV(false);
     }
   };
 
@@ -75,6 +97,17 @@ function SolicitudDetalle({ usuario }) {
               </Row>
               <div className="dato-etiqueta">Resultado u observaciones</div>
               <p>{solicitud.observaciones || 'Sin observaciones'}</p>
+
+              {solicitud.cvNombreOriginal && puedeDescargarCV(usuario, solicitud) && (
+                <Button
+                  className="mb-3"
+                  variant="outline-secondary"
+                  disabled={descargandoCV}
+                  onClick={handleDescargarCV}
+                >
+                  {descargandoCV ? 'Descargando CV...' : `Descargar CV: ${solicitud.cvNombreOriginal}`}
+                </Button>
+              )}
 
               {habilitado && solicitud.estado === 'Pendiente' && (
                 <Button variant="primary" disabled={enviando} onClick={() => ejecutar(() => iniciarEvaluacion(solicitud.id))}>

@@ -6,7 +6,8 @@ const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api'
 const pedir = async (ruta, { metodo = 'GET', datos } = {}) => {
   const token = getToken();
   const headers = {};
-  if (datos) headers['Content-Type'] = 'application/json';
+  const esFormData = typeof FormData !== 'undefined' && datos instanceof FormData;
+  if (datos && !esFormData) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let respuesta;
@@ -14,7 +15,7 @@ const pedir = async (ruta, { metodo = 'GET', datos } = {}) => {
     respuesta = await fetch(`${API_BASE_URL}${ruta}`, {
       method: metodo,
       headers: Object.keys(headers).length > 0 ? headers : undefined,
-      body: datos ? JSON.stringify(datos) : undefined,
+      body: datos ? (esFormData ? datos : JSON.stringify(datos)) : undefined,
     });
   } catch {
     throw new Error('No se pudo conectar con el servidor. Revisa que el backend y MySQL estén encendidos.');
@@ -36,6 +37,20 @@ export const obtenerPerfil = () => pedir('/auth/me');
 
 export const enviarPostulacion = (datos) => pedir('/postulaciones', { metodo: 'POST', datos });
 
+export const obtenerOfertasPublicadas = (filtros = {}) => {
+  const parametros = new URLSearchParams();
+  if (filtros.q) parametros.set('q', filtros.q);
+  if (filtros.categoria) parametros.set('categoria', filtros.categoria);
+  const query = parametros.toString();
+  return pedir(`/ofertas/publicadas${query ? `?${query}` : ''}`);
+};
+export const obtenerOfertaPublicada = (id) => pedir(`/ofertas/publicadas/${id}`);
+export const obtenerOfertas = () => pedir('/ofertas');
+export const obtenerOferta = (id) => pedir(`/ofertas/${id}`);
+export const crearOferta = (datos) => pedir('/ofertas', { metodo: 'POST', datos });
+export const actualizarOferta = (id, datos) => pedir(`/ofertas/${id}`, { metodo: 'PUT', datos });
+export const eliminarOferta = (id) => pedir(`/ofertas/${id}`, { metodo: 'DELETE' });
+
 export const obtenerCandidatos = () => pedir('/candidatos');
 export const crearCandidato = (datos) => pedir('/candidatos', { metodo: 'POST', datos });
 export const actualizarCandidato = (id, datos) => pedir(`/candidatos/${id}`, { metodo: 'PUT', datos });
@@ -48,3 +63,22 @@ export const evaluarSolicitud = (id, datos) => pedir(`/solicitudes/${id}/evaluar
 
 export const obtenerEstadisticas = () => pedir('/estadisticas');
 export const resetearDatosBD = () => pedir('/reset', { metodo: 'POST' });
+
+export const descargarCV = async (id) => {
+  const token = getToken();
+  let respuesta;
+  try {
+    respuesta = await fetch(`${API_BASE_URL}/solicitudes/${id}/cv`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+  } catch {
+    throw new Error('No se pudo conectar con el servidor. Revisa que el backend y MySQL estén encendidos.');
+  }
+
+  if (!respuesta.ok) {
+    const cuerpo = await respuesta.json().catch(() => null);
+    if (respuesta.status === 401) cerrarSesion();
+    throw new Error(cuerpo?.error ?? 'No se pudo descargar el CV.');
+  }
+  return respuesta.blob();
+};

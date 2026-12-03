@@ -6,8 +6,12 @@ import { cerrarSesion, getSesion, iniciarSesion } from "./data/catalogos";
 import CandidatoForm from "./pages/CandidatoForm";
 import Candidatos from "./pages/Candidatos";
 import Dashboard from "./pages/Dashboard";
+import DetalleOferta from "./pages/DetalleOferta";
 import Login from "./pages/Login";
 import NuevaSolicitud from "./pages/NuevaSolicitud";
+import OfertaForm from "./pages/OfertaForm";
+import OfertasAdmin from "./pages/OfertasAdmin";
+import OfertasPublicas from "./pages/OfertasPublicas";
 import RellenarNuevoFormulario from "./pages/RellenarNuevoFormulario";
 import Resumen from "./pages/Resumen";
 import SolicitudDetalle from "./pages/SolicitudDetalle";
@@ -44,6 +48,11 @@ function Contenido() {
       )}
       <main className={esFormularioPublico ? undefined : "pb-5"}>
         <Routes>
+          <Route path="/ofertas" element={<OfertasPublicas />} />
+          <Route path="/ofertas/:id" element={<DetalleOferta />} />
+          <Route path="/ofertas/administracion" element={protegida(<OfertasAdmin />, "gestionarRegistros")} />
+          <Route path="/ofertas/administracion/nueva" element={protegida(<OfertaForm />, "gestionarRegistros")} />
+          <Route path="/ofertas/administracion/:id/editar" element={protegida(<OfertaForm />, "gestionarRegistros")} />
           <Route path="/rellenarNuevoFormulario" element={<RellenarNuevoFormulario tema={theme} />} />
           <Route path="/login" element={<Login usuario={usuario} onIngresar={handleIngresar} />} />
           <Route path="/" element={protegida(<Dashboard usuario={usuario} />)} />

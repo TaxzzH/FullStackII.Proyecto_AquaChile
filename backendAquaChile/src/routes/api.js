@@ -1,5 +1,15 @@
 import { Router } from 'express';
 import { login, perfil } from '../controllers/authController.js';
+import { descargarCV } from '../controllers/archivoController.js';
+import {
+  actualizarOferta,
+  crearOferta,
+  eliminarOferta,
+  listarOfertas,
+  listarOfertasPublicadas,
+  obtenerOferta,
+  obtenerOfertaPublicada,
+} from '../controllers/ofertaController.js';
 import {
   actualizarCandidato,
   crearCandidato,
@@ -14,6 +24,7 @@ import {
   resetearDatos,
 } from '../controllers/postulacionController.js';
 import { autenticarJWT, requerirRol } from '../middlewares/authMiddleware.js';
+import { procesarCV } from '../middlewares/subidaCV.js';
 
 const router = Router();
 
@@ -21,8 +32,17 @@ const router = Router();
 router.post('/auth/login', login);
 router.get('/auth/me', autenticarJWT, perfil);
 
-// Formulario público: guarda un candidato nuevo y su solicitud "Pendiente"
-router.post('/postulaciones', crearPostulacion);
+// Ofertas públicas y administración interna
+router.get('/ofertas/publicadas', listarOfertasPublicadas);
+router.get('/ofertas/publicadas/:id', obtenerOfertaPublicada);
+router.get('/ofertas', autenticarJWT, requerirRol('Administrador', 'Analista'), listarOfertas);
+router.get('/ofertas/:id', autenticarJWT, requerirRol('Administrador', 'Analista'), obtenerOferta);
+router.post('/ofertas', autenticarJWT, requerirRol('Administrador', 'Analista'), crearOferta);
+router.put('/ofertas/:id', autenticarJWT, requerirRol('Administrador', 'Analista'), actualizarOferta);
+router.delete('/ofertas/:id', autenticarJWT, requerirRol('Administrador', 'Analista'), eliminarOferta);
+
+// Formulario público: candidato, solicitud, postulación y CV quedan vinculados
+router.post('/postulaciones', procesarCV, crearPostulacion);
 
 // Candidatos (protegido por JWT y rol)
 router.get('/candidatos', autenticarJWT, obtenerCandidatos);
@@ -31,6 +51,7 @@ router.put('/candidatos/:id', autenticarJWT, requerirRol('Administrador', 'Anali
 
 // Solicitudes y evaluaciones (GET /solicitudes admite ?estado=En proceso)
 router.get('/solicitudes', autenticarJWT, obtenerSolicitudes);
+router.get('/solicitudes/:id/cv', autenticarJWT, descargarCV);
 router.post('/solicitudes', autenticarJWT, requerirRol('Administrador', 'Analista'), crearSolicitud);
 router.get('/solicitudes/:id', autenticarJWT, obtenerSolicitud);
 router.patch('/solicitudes/:id/iniciar', autenticarJWT, requerirRol('Administrador', 'Evaluador'), iniciarEvaluacion);

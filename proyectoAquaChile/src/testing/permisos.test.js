@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { puede, puedeEvaluar, solicitudesVisibles } from '../utils/permisos';
+import { puede, puedeDescargarCV, puedeEvaluar, solicitudesVisibles } from '../utils/permisos';
 import { filtrarSolicitudes, FILTROS_VACIOS } from '../utils/filtros';
 
 const juan = { nombre: 'Juan Pérez', rol: 'Evaluador' };
@@ -26,6 +26,14 @@ describe('permisos', () => {
     expect(solicitudesVisibles({ rol: 'Jefatura' }, solicitudes)).toHaveLength(2);
     expect(puedeEvaluar(juan, solicitudes[0])).toBe(true);
     expect(puedeEvaluar(juan, solicitudes[1])).toBe(false);
+  });
+
+  test('el acceso al CV respeta rol y asignación del evaluador', () => {
+    expect(puedeDescargarCV({ rol: 'Administrador' }, solicitudes[0])).toBe(true);
+    expect(puedeDescargarCV({ rol: 'Analista' }, solicitudes[0])).toBe(true);
+    expect(puedeDescargarCV(juan, solicitudes[0])).toBe(true);
+    expect(puedeDescargarCV(juan, solicitudes[1])).toBe(false);
+    expect(puedeDescargarCV({ rol: 'Jefatura' }, solicitudes[0])).toBe(false);
   });
 });
 

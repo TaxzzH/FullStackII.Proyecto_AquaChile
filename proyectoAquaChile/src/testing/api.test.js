@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cerrarSesion, getSesion, iniciarSesion } from '../data/catalogos';
-import { actualizarCandidato, obtenerCandidatos } from '../services/api';
+import {
+  actualizarCandidato,
+  descargarCV,
+  enviarPostulacion,
+  obtenerCandidatos,
+  obtenerOfertasPublicadas,
+} from '../services/api';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -47,5 +53,38 @@ describe('services/api', () => {
     });
 
     await expect(obtenerCandidatos()).rejects.toThrow(/No se pudo conectar con el servidor/);
+  });
+
+  test('envía postulaciones multipart sin fijar manualmente el boundary', async () => {
+    const formData = new FormData();
+    formData.append('ofertaId', '4');
+    formData.append('cv', new File(['%PDF-1.4'], 'cv.pdf', { type: 'application/pdf' }));
+    const fetchFalso = simularFetch(async () => ({ ok: true, json: async () => ({ success: true }) }));
+
+    await enviarPostulacion(formData);
+
+    const [, opciones] = fetchFalso.mock.calls[0];
+    expect(opciones.body).toBe(formData);
+    expect(opciones.headers?.['Content-Type']).toBeUndefined();
+  });
+
+  test('codifica los filtros de ofertas públicas en la URL', async () => {
+    const fetchFalso = simularFetch(async () => ({ ok: true, json: async () => [] }));
+
+    await obtenerOfertasPublicadas({ q: 'Analista de calidad', categoria: 'Calidad' });
+
+    expect(fetchFalso.mock.calls[0][0]).toMatch(/q=Analista\+de\+calidad/);
+    expect(fetchFalso.mock.calls[0][0]).toMatch(/categoria=Calidad/);
+  });
+
+  test('descarga el CV con el token de sesión', async () => {
+    iniciarSesion({ id: 1, nombre: 'Paula Reyes', rol: 'Administrador' }, 'jwt-demo');
+    const archivo = new Blob(['cv']);
+    const fetchFalso = simularFetch(async () => ({ ok: true, blob: async () => archivo }));
+
+    await expect(descargarCV(12)).resolves.toBe(archivo);
+
+    expect(fetchFalso.mock.calls[0][0]).toMatch(/\/solicitudes\/12\/cv$/);
+    expect(fetchFalso.mock.calls[0][1].headers.Authorization).toBe('Bearer jwt-demo');
   });
 });

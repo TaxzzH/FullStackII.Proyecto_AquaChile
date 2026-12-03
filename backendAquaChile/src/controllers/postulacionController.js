@@ -1,4 +1,6 @@
 import { getPool, sembrarDatosIniciales } from '../config/db.js';
+import { eliminarCV, guardarCV } from '../services/archivoCV.js';
+import { validarContenidoCV } from '../middlewares/subidaCV.js';
 
 const SELECT_SOLICITUD = `
   SELECT
@@ -13,9 +15,15 @@ const SELECT_SOLICITUD = `
     s.estado,
     s.evaluador,
     DATE_FORMAT(s.fechaEvaluacion, '%Y-%m-%d') AS fechaEvaluacion,
-    s.observaciones
+    s.observaciones,
+    p.id AS postulacionId,
+    p.cvNombreOriginal,
+    o.id AS ofertaId,
+    o.cargo AS cargoOferta
   FROM solicitudes s
   JOIN candidatos c ON s.candidatoId = c.id
+  LEFT JOIN postulaciones p ON p.solicitudId = s.id
+  LEFT JOIN ofertas o ON p.ofertaId = o.id
 `;
 
 // Fecha de hoy según el reloj local del servidor, en formato AAAA-MM-DD
@@ -55,39 +63,153 @@ const MENSAJE_CORREO_REPETIDO = 'Ya existe un candidato registrado con este corr
 // ==========================================
 // Registra al candidato y le genera una solicitud en estado "Pendiente".
 export const crearPostulacion = async (req, res) => {
-  const pool = getPool();
-  const conexion = await pool.getConnection();
-  try {
-    const error = errorCandidato(req.body);
-    if (error) return res.status(400).json({ error });
+  const archivo = req.file;
+  const datos = {
+    nombre: req.body?.nombre,
+    correo: req.body?.correo,
+    telefono: req.body?.telefono,
+  };
+  if (!texto(datos.nombre) || !texto(datos.correo) || !texto(datos.telefono)) {
+    return res.status(400).json({ error: 'Nombre, correo y teléfono son obligatorios.' });
+  }
+  if (texto(datos.nombre).length < 3) {
+    return res.status(400).json({ error: 'El nombre debe tener al menos 3 caracteres.' });
+  }
+  if (!/^\S+@\S+\.\S+$/.test(texto(datos.correo))) {
+    return res.status(400).json({ error: 'El correo electrónico no es válido.' });
+  }
+  if (!/^(\+?56)?\s?9\s?\d{4}\s?\d{4}$/.test(texto(datos.telefono))) {
+    return res.status(400).json({ error: 'El teléfono debe ser un celular chileno.' });
+  }
+  if (!archivo) return res.status(400).json({ error: 'Debes adjuntar tu CV.' });
+  if (!validarContenidoCV(archivo)) {
+    return res.status(400).json({ error: 'El contenido del archivo no coincide con un PDF, DOC o DOCX válido.' });
+  }
 
-    // Candidato y solicitud se guardan juntos: si uno falla, no queda ninguno a medias
+  const ofertaId = Number(req.body?.ofertaId);
+  if (!Number.isInteger(ofertaId) || ofertaId < 1) {
+    return res.status(400).json({ error: 'Debes seleccionar una oferta válida.' });
+  }
+
+  let conexion;
+  let carpetaCV;
+  try {
+    conexion = await getPool().getConnection();
     await conexion.beginTransaction();
-    const [candidatoRes] = await conexion.query(
-      'INSERT INTO candidatos (nombre, correo, telefono, cargo, familiaCargo) VALUES (?, ?, ?, ?, ?)',
-      valoresCandidato(req.body)
+    const [ofertas] = await conexion.query(
+      'SELECT id, cargo, categoria FROM ofertas WHERE id = ? AND publicada = TRUE FOR UPDATE',
+      [ofertaId]
     );
+
+    if (ofertas.length === 0) {
+      await conexion.rollback();
+      return res.status(404).json({ error: 'La oferta no existe o ya no está publicada.' });
+    }
+
+    const oferta = ofertas[0];
+    const datosCandidato = {
+      ...datos,
+      cargo: oferta.cargo,
+      familiaCargo: oferta.categoria,
+    };
+    const error = errorCandidato(datosCandidato);
+    if (error) {
+      await conexion.rollback();
+      return res.status(400).json({ error });
+    }
+
+    const [candidatosExistentes] = await conexion.query(
+      'SELECT id FROM candidatos WHERE correo = ? FOR UPDATE',
+      [texto(datosCandidato.correo).toLowerCase()]
+    );
+    let candidatoId;
+    if (candidatosExistentes.length > 0) {
+      candidatoId = candidatosExistentes[0].id;
+      await conexion.query(
+        'UPDATE candidatos SET nombre = ?, telefono = ?, cargo = ?, familiaCargo = ? WHERE id = ?',
+        [
+          texto(datosCandidato.nombre),
+          texto(datosCandidato.telefono),
+          texto(oferta.cargo),
+          texto(oferta.categoria),
+          candidatoId,
+        ]
+      );
+    } else {
+      const [candidatoRes] = await conexion.query(
+        'INSERT INTO candidatos (nombre, correo, telefono, cargo, familiaCargo) VALUES (?, ?, ?, ?, ?)',
+        valoresCandidato(datosCandidato)
+      );
+      candidatoId = candidatoRes.insertId;
+    }
+
+    const [postulacionesExistentes] = await conexion.query(
+      'SELECT id FROM postulaciones WHERE ofertaId = ? AND candidatoId = ? FOR UPDATE',
+      [oferta.id, candidatoId]
+    );
+    if (postulacionesExistentes.length > 0) {
+      await conexion.rollback();
+      return res.status(409).json({ error: 'Ya existe una postulación tuya para esta oferta.' });
+    }
+
     const [solicitudRes] = await conexion.query(
       'INSERT INTO solicitudes (candidatoId, cargo, familiaCargo, fechaSolicitud, estado, evaluador) VALUES (?, ?, ?, ?, ?, ?)',
-      [candidatoRes.insertId, texto(req.body.cargo), texto(req.body.familiaCargo), hoyISO(), 'Pendiente', 'Juan Pérez']
+      [candidatoId, texto(oferta.cargo), texto(oferta.categoria), hoyISO(), 'Pendiente', 'Juan Pérez']
+    );
+
+    const almacenado = await guardarCV({
+      archivo,
+      nombrePostulante: texto(datosCandidato.nombre),
+    });
+    carpetaCV = almacenado.carpetaUnica;
+
+    const [postulacionRes] = await conexion.query(
+      `INSERT INTO postulaciones
+        (ofertaId, candidatoId, solicitudId, carpetaUnica, cvNombreOriginal, cvRuta, cvMimeType, cvTamano, fechaPostulacion)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        oferta.id,
+        candidatoId,
+        solicitudRes.insertId,
+        almacenado.carpetaUnica,
+        texto(archivo.originalname).slice(0, 255),
+        almacenado.rutaRelativa,
+        archivo.mimetype,
+        archivo.size,
+        hoyISO(),
+      ]
     );
     await conexion.commit();
 
     return res.status(201).json({
       success: true,
       mensaje: '¡Postulación enviada con éxito!',
-      candidatoId: candidatoRes.insertId,
+      candidatoId,
       solicitudId: solicitudRes.insertId,
+      postulacionId: postulacionRes.insertId,
     });
   } catch (error) {
-    await conexion.rollback();
+    if (conexion) {
+      try {
+        await conexion.rollback();
+      } catch (rollbackError) {
+        console.error('Error al revertir la postulación:', rollbackError);
+      }
+    }
+    if (carpetaCV) {
+      try {
+        await eliminarCV(carpetaCV);
+      } catch (limpiezaError) {
+        console.error('Error al eliminar un CV de una postulación fallida:', limpiezaError);
+      }
+    }
     if (error.code === 'ER_DUP_ENTRY') {
       return res.status(409).json({ error: 'Ya existe una postulación registrada con este correo electrónico.' });
     }
     console.error('Error al crear postulación:', error);
     return res.status(500).json({ error: 'Ocurrió un error en el servidor al registrar la postulación.' });
   } finally {
-    conexion.release();
+    conexion?.release();
   }
 };
 
