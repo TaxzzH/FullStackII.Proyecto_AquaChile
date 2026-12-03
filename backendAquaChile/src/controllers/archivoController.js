@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
 import { getPool } from '../config/db.js';
-import { obtenerRutaCV } from '../services/archivoCV.js';
+import { leerCV } from '../services/archivoCV.js';
 
 const puedeAccederATodosLosCV = (rol) => rol === 'Administrador' || rol === 'Analista';
 
@@ -29,20 +29,21 @@ export const descargarCV = async (req, res) => {
       }
     }
 
-    const ruta = obtenerRutaCV(solicitud.cvRuta);
+    let contenido;
+    try {
+      contenido = await leerCV(solicitud.cvRuta);
+    } catch (error) {
+      console.error('Error al leer el CV:', error);
+      return res.status(error.noEncontrado ? 404 : 502).json({
+        error: error.noEncontrado ? 'El archivo CV no está disponible.' : 'No se pudo obtener el CV desde el almacenamiento.',
+      });
+    }
+
     const nombre = basename(String(solicitud.cvNombreOriginal || 'CV').replace(/[\\/]/g, '_'));
+    res.attachment(nombre);
     res.setHeader('Content-Type', solicitud.cvMimeType || 'application/octet-stream');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    return res.download(ruta, nombre, (error) => {
-      if (error && res.headersSent) {
-        res.destroy(error);
-      } else if (error) {
-        console.error('Error al descargar CV:', error);
-        res.status(error.code === 'ENOENT' ? 404 : 500).json({
-          error: error.code === 'ENOENT' ? 'El archivo CV no está disponible.' : 'Error al descargar el CV.',
-        });
-      }
-    });
+    return res.send(contenido);
   } catch (error) {
     console.error('Error al preparar descarga de CV:', error);
     return res.status(500).json({ error: 'Error al preparar la descarga del CV.' });

@@ -425,7 +425,8 @@ export const especificacionOpenAPI = {
         summary: 'Postular a una oferta adjuntando el CV (público)',
         description: [
           'No requiere sesión. En una sola transacción registra o actualiza el candidato, crea su solicitud en estado **Pendiente**',
-          'y la postulación vinculada a la oferta. El CV se guarda en una carpeta privada con el nombre del postulante y un identificador único.',
+          'y la postulación vinculada a la oferta. El CV se guarda en Google Drive (o en disco local si Drive no está configurado),',
+          'en una carpeta propia con el nombre del postulante y un identificador único.',
           '',
           'Validaciones del CV: PDF, DOC o DOCX; máximo 5 MB; la extensión y el contenido real del archivo deben coincidir.',
         ].join('\n'),
@@ -600,6 +601,7 @@ export const especificacionOpenAPI = {
           403: E403('Solo el evaluador asignado puede descargar este CV.'),
           404: E404('No hay un CV asociado a esta solicitud.'),
           500: E500('Error al preparar la descarga del CV.'),
+          502: error('Google Drive no entregó el archivo', 'No se pudo obtener el CV desde el almacenamiento.'),
         },
       },
     },

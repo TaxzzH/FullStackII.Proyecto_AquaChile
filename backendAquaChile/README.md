@@ -105,6 +105,29 @@ Sin clave, el resto del sistema funciona igual y el asistente responde `503` con
 
 ---
 
+## Almacenamiento de CV en Google Drive
+
+Cuando el `.env` tiene credenciales de Google Drive, cada postulación crea una carpeta `Nombre-Postulante-<uuid>` dentro de **"AquaChile - CVs de postulantes"** y sube ahí el CV. La carpeta raíz se crea sola la primera vez. Sin credenciales, los CV se guardan en disco (`UPLOADS_DIR`), como antes.
+
+* El acceso a Drive ocurre solo en el backend. El formulario público nunca ve credenciales y los CV no quedan públicos: se descargan por `GET /api/solicitudes/:id/cv` con JWT y las mismas reglas de rol.
+* Se usa el permiso `drive.file`: la app solo ve las carpetas y archivos que ella misma creó, no el resto del Drive.
+* En la base de datos, `cvRuta = drive:<id del archivo>` y `carpetaUnica = drive:<id de la carpeta>`. Si la postulación falla después de subir el CV, la carpeta se borra de Drive.
+
+**Cómo obtener las credenciales (una vez):**
+
+1. Google Cloud Console → *APIs y servicios* → habilita **Google Drive API**.
+2. *Pantalla de consentimiento de OAuth* → tipo Externo → agrega tu correo en **Usuarios de prueba**.
+3. *Credenciales* → *Crear credenciales* → **ID de cliente de OAuth** → tipo *Aplicación web* → URI de redireccionamiento autorizado: `https://developers.google.com/oauthplayground`. Copia el ID y el secreto de cliente.
+4. En <https://developers.google.com/oauthplayground>, engranaje ⚙ → marca *Use your own OAuth credentials* y pega el ID y el secreto.
+5. En el paso 1 escribe el permiso `https://www.googleapis.com/auth/drive.file` → *Authorize APIs* → inicia sesión → en el paso 2 pulsa *Exchange authorization code for tokens* y copia el **Refresh token**.
+6. Pega los tres valores en el `.env` del backend (`GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_DRIVE_REFRESH_TOKEN`) y reinicia el servidor.
+
+> Mientras la app de OAuth esté en estado "Prueba", Google invalida el refresh token a los 7 días. Si la subida falla con `invalid_grant`, repite el paso 5.
+
+Las pruebas (`src/testing/googleDrive.test.js`) simulan las respuestas de Google y nunca suben archivos reales.
+
+---
+
 ## 3. Resumen de Archivos Clave del Backend
 
 A continuación se explican los componentes fundamentales de la arquitectura:
@@ -123,7 +146,7 @@ A continuación se explican los componentes fundamentales de la arquitectura:
   * Creación automática de la base de datos local; para una BD administrada se puede configurar `DB_SKIP_CREATE=true` y `DB_SSL=true` cuando corresponda.
   * Tablas relacionales de usuarios, ofertas, candidatos, solicitudes y postulaciones. Las postulaciones vinculan oferta, candidato, solicitud y metadatos del CV.
   * Función `sembrarDatosIniciales()` para poblar la base de datos al arrancar por primera vez o al usar el botón de reinicio.
-* **`src/services/archivoCV.js`** y **`src/middlewares/subidaCV.js`**: Guardan CV en el directorio privado `UPLOADS_DIR`, validan formato/tamaño y resuelven rutas relativas para facilitar cambiar el backend de almacenamiento sin modificar la BD.
+* **`src/services/archivoCV.js`** y **`src/middlewares/subidaCV.js`**: Guardan CV en Google Drive (`src/services/googleDrive.js`) o, sin credenciales, en el directorio privado `UPLOADS_DIR`; validan formato/tamaño y resuelven rutas relativas para facilitar cambiar el backend de almacenamiento sin modificar la BD.
 
 ### 3. Rutas y Controladores
 * **`src/routes/api.js`**: Mapea las rutas públicas y protegidas; las operaciones internas usan JWT y permisos por rol.
@@ -163,6 +186,6 @@ A continuación se explican los componentes fundamentales de la arquitectura:
 | **POST** | `/api/reset` | Restaura los datos iniciales de prueba en MySQL. |
 | **GET** | `/api/health` | Comprobación de estado del servidor. |
 
-Los archivos no se sirven como contenido estático. Configura `UPLOADS_DIR` para un directorio privado persistente y excluido de Git. Si se despliega en una plataforma con disco efímero, se debe añadir un volumen persistente o almacenamiento de objetos antes de usar el flujo de CV.
+Los archivos no se sirven como contenido estático. Con Google Drive configurado los CV quedan en Drive, lo que sirve también en plataformas con disco efímero. Sin Drive, configura `UPLOADS_DIR` como un directorio privado persistente y excluido de Git.
 
 Las pruebas de backend se ejecutan con `npm test`.
