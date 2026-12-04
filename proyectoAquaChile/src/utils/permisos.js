@@ -1,9 +1,9 @@
 // Qué puede hacer cada rol, según la tabla de roles del caso
 const PERMISOS = {
-  Administrador: ["gestionarRegistros", "evaluar", "reiniciarDatos"],
-  Analista: ["gestionarRegistros"],
+  Administrador: ["administrarUsuarios", "reiniciarDatos"],
+  Analista: ["exportarDatos"],
   Evaluador: ["evaluar"],
-  Jefatura: [],
+  Jefatura: ["gestionarRegistros"],
 };
 
 export const puede = (usuario, permiso) => Boolean(PERMISOS[usuario?.rol]?.includes(permiso));
@@ -16,3 +16,10 @@ export const solicitudesVisibles = (usuario, solicitudes) =>
 
 export const puedeEvaluar = (usuario, solicitud) =>
   puede(usuario, "evaluar") && solicitudesVisibles(usuario, [solicitud]).length > 0;
+
+export const puedeDescargarCV = (usuario, solicitud) =>
+  ["Jefatura", "Analista"].includes(usuario?.rol) ||
+  (usuario?.rol === "Evaluador" && puedeEvaluar(usuario, solicitud));
+
+// El asistente de IA lo usan quienes preparan o hacen la entrevista: mismas reglas que el CV
+export const puedeUsarAsistenteIA = puedeDescargarCV;

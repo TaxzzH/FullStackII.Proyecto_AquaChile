@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { puede, puedeEvaluar, solicitudesVisibles } from '../utils/permisos';
+import { puede, puedeDescargarCV, puedeEvaluar, solicitudesVisibles } from '../utils/permisos';
 import { filtrarSolicitudes, FILTROS_VACIOS } from '../utils/filtros';
 
 const juan = { nombre: 'Juan Pérez', rol: 'Evaluador' };
@@ -10,12 +10,16 @@ const solicitudes = [
 
 describe('permisos', () => {
   test('cada rol solo tiene los permisos que define el caso', () => {
-    expect(puede({ rol: 'Analista' }, 'gestionarRegistros')).toBe(true);
+    expect(puede({ rol: 'Jefatura' }, 'gestionarRegistros')).toBe(true);
+    expect(puede({ rol: 'Analista' }, 'gestionarRegistros')).toBe(false);
+    expect(puede({ rol: 'Analista' }, 'exportarDatos')).toBe(true);
     expect(puede({ rol: 'Analista' }, 'evaluar')).toBe(false);
     expect(puede({ rol: 'Evaluador' }, 'evaluar')).toBe(true);
     expect(puede({ rol: 'Evaluador' }, 'gestionarRegistros')).toBe(false);
-    expect(puede({ rol: 'Jefatura' }, 'gestionarRegistros')).toBe(false);
     expect(puede({ rol: 'Jefatura' }, 'evaluar')).toBe(false);
+    expect(puede({ rol: 'Administrador' }, 'administrarUsuarios')).toBe(true);
+    expect(puede({ rol: 'Administrador' }, 'gestionarRegistros')).toBe(false);
+    expect(puede({ rol: 'Administrador' }, 'evaluar')).toBe(false);
     expect(puede({ rol: 'Administrador' }, 'reiniciarDatos')).toBe(true);
     expect(puede({ rol: 'Analista' }, 'reiniciarDatos')).toBe(false);
     expect(puede(null, 'evaluar')).toBe(false);
@@ -26,6 +30,14 @@ describe('permisos', () => {
     expect(solicitudesVisibles({ rol: 'Jefatura' }, solicitudes)).toHaveLength(2);
     expect(puedeEvaluar(juan, solicitudes[0])).toBe(true);
     expect(puedeEvaluar(juan, solicitudes[1])).toBe(false);
+  });
+
+  test('el acceso al CV respeta rol y asignación del evaluador', () => {
+    expect(puedeDescargarCV({ rol: 'Administrador' }, solicitudes[0])).toBe(false);
+    expect(puedeDescargarCV({ rol: 'Analista' }, solicitudes[0])).toBe(true);
+    expect(puedeDescargarCV({ rol: 'Jefatura' }, solicitudes[0])).toBe(true);
+    expect(puedeDescargarCV(juan, solicitudes[0])).toBe(true);
+    expect(puedeDescargarCV(juan, solicitudes[1])).toBe(false);
   });
 });
 

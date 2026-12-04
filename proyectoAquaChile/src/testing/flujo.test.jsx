@@ -8,19 +8,19 @@ import { obtenerCandidatos, obtenerSolicitudes } from './apiFalsa';
 vi.mock('../services/api', () => import('./apiFalsa'));
 
 const ingresar = async (nombre) => {
-  await userEvent.selectOptions(await screen.findByLabelText('Usuario de prueba'), nombre);
+  await userEvent.click(await screen.findByRole('button', { name: nombre }));
   await userEvent.click(screen.getByRole('button', { name: 'Ingresar' }));
 };
 
 describe('Flujo principal', () => {
-  test('el analista registra un candidato y crea su solicitud; el evaluador la ve y la inicia', async () => {
+  test('Jefatura registra un candidato y crea su solicitud; el evaluador la ve y la inicia', async () => {
     window.history.pushState({}, '', '/');
     render(<App />);
 
     // Sin sesión, la ruta protegida lleva al ingreso
     expect(await screen.findByText('Ingreso al sistema')).toBeTruthy();
-    await ingresar('Sofía Lagos (Analista)');
-    expect(await screen.findByText('¡Bienvenido(a), Sofía Lagos!')).toBeTruthy();
+    await ingresar('Marta Díaz (Jefatura)');
+    expect(await screen.findByText('¡Bienvenido(a), Marta Díaz!')).toBeTruthy();
 
     await userEvent.click(await screen.findByText('Ver Candidatos'));
     await userEvent.click(await screen.findByRole('button', { name: 'Registrar candidato' }));

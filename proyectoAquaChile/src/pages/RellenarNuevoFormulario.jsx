@@ -1,25 +1,37 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Alert, Button, Card, Container } from 'react-bootstrap';
+import { Link, useSearchParams } from 'react-router-dom';
 import logoAC from '../assets/Logo_AquaChile.png';
 import logoACW from '../assets/Logo_AquaChileWhite.png';
-import FormularioCandidato from '../components/organisms/FormularioCandidato';
-import { familiasCargo } from '../data/catalogos';
-import { enviarPostulacion } from '../services/api';
+import FormularioPostulacion from '../components/organisms/FormularioPostulacion';
+import EstadoCarga from '../components/molecules/EstadoCarga';
+import { useCarga } from '../hooks/useCarga';
+import { enviarPostulacion, obtenerOfertaPublicada } from '../services/api';
 
-// Página pública: el postulante envía sus datos sin ingresar al sistema
 function RellenarNuevoFormulario({ tema }) {
+  const [parametros] = useSearchParams();
+  const ofertaId = parametros.get('ofertaId');
+  const cargarOferta = useCallback(
+    () => (ofertaId ? obtenerOfertaPublicada(ofertaId) : Promise.resolve(null)),
+    [ofertaId]
+  );
+  const { datos: oferta, cargando, error, recargar } = useCarga(cargarOferta);
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState(false);
-  const [error, setError] = useState('');
+  const [errorEnviar, setErrorEnviar] = useState('');
 
-  const handleGuardar = async (datos) => {
+  const handleGuardar = async ({ cv, ...datos }) => {
+    const formulario = new FormData();
+    Object.entries(datos).forEach(([campo, valor]) => formulario.append(campo, String(valor)));
+    formulario.append('cv', cv);
+
     setEnviando(true);
-    setError('');
+    setErrorEnviar('');
     try {
-      await enviarPostulacion(datos);
+      await enviarPostulacion(formulario);
       setEnviado(true);
     } catch (err) {
-      setError(err.message);
+      setErrorEnviar(err.message);
     } finally {
       setEnviando(false);
     }
@@ -29,34 +41,45 @@ function RellenarNuevoFormulario({ tema }) {
     <div className="pagina-publica">
       <Container className="contenido">
         <div className="text-center mb-4">
-          <img className="logo mb-3" src={tema === 'dark' ? logoACW : logoAC} alt="AquaChile" />
-          <h1 className="h3">Portal de Postulaciones AquaChile</h1>
+          <Link to="/ofertas" aria-label="Volver al portal de ofertas">
+            <img className="logo mb-3" src={tema === 'dark' ? logoACW : logoAC} alt="AquaChile" />
+          </Link>
+          <h1 className="h3">Postulación a AquaChile</h1>
           <p className="text-body-secondary">
-            Completa tus antecedentes para participar en nuestros procesos de evaluación y selección.
+            Completa tus antecedentes y adjunta tu CV para postular a una oferta.
           </p>
         </div>
 
-        <Card>
-          <Card.Body className="p-4">
-            {enviado ? (
-              <div className="text-center">
-                <h2 className="h4 mb-3">Recibimos tu postulación</h2>
-                <p className="text-body-secondary">Tus datos quedaron registrados. El equipo evaluará tus antecedentes.</p>
-                <Button variant="outline-secondary" onClick={() => setEnviado(false)}>Enviar otra postulación</Button>
-              </div>
-            ) : (
-              <>
-                {error && <Alert variant="danger" dismissible onClose={() => setError('')}>{error}</Alert>}
-                <FormularioCandidato
-                  familias={familiasCargo}
-                  enviando={enviando}
-                  textoGuardar="Enviar postulación"
-                  onGuardar={handleGuardar}
-                />
-              </>
-            )}
-          </Card.Body>
-        </Card>
+        <EstadoCarga cargando={cargando} error={error} hayDatos={Boolean(oferta)} onReintentar={recargar}>
+          {oferta && (
+            <Card>
+              <Card.Body className="p-4">
+                {enviado ? (
+                  <div className="text-center">
+                    <h2 className="h4 mb-3">Recibimos tu postulación</h2>
+                    <p className="text-body-secondary">
+                      Tu postulación a {oferta.cargo} quedó registrada. El equipo revisará tus antecedentes.
+                    </p>
+                    <Button as={Link} to="/ofertas" variant="outline-secondary">Volver a las ofertas</Button>
+                  </div>
+                ) : (
+                  <>
+                    <h2 className="h5">{oferta.cargo}</h2>
+                    <p className="text-body-secondary">{oferta.categoria} · {oferta.ubicacion}</p>
+                    {errorEnviar && <Alert variant="danger">{errorEnviar}</Alert>}
+                    <FormularioPostulacion oferta={oferta} enviando={enviando} onGuardar={handleGuardar} />
+                  </>
+                )}
+              </Card.Body>
+            </Card>
+          )}
+        </EstadoCarga>
+
+        {!ofertaId && (
+          <Alert variant="info">
+            Primero selecciona una oferta desde el <Link to="/ofertas">portal de oportunidades</Link>.
+          </Alert>
+        )}
       </Container>
     </div>
   );

@@ -1,5 +1,9 @@
-import { getPool, sembrarDatosIniciales } from '../config/db.js';
+import { getPool, restaurarDatosIniciales } from '../config/db.js';
+import { eliminarCV, guardarCV } from '../services/archivoCV.js';
+import { seleccionarEvaluadorMenosCargado } from '../services/asignacionEvaluador.js';
+import { validarContenidoCV } from '../middlewares/subidaCV.js';
 
+const LOCK_ASIGNACION_EVALUADOR = 'aquachile:asignacion_evaluador_postulacion';
 const SELECT_SOLICITUD = `
   SELECT
     s.id,
@@ -13,9 +17,15 @@ const SELECT_SOLICITUD = `
     s.estado,
     s.evaluador,
     DATE_FORMAT(s.fechaEvaluacion, '%Y-%m-%d') AS fechaEvaluacion,
-    s.observaciones
+    s.observaciones,
+    p.id AS postulacionId,
+    p.cvNombreOriginal,
+    o.id AS ofertaId,
+    o.cargo AS cargoOferta
   FROM solicitudes s
   JOIN candidatos c ON s.candidatoId = c.id
+  LEFT JOIN postulaciones p ON p.solicitudId = s.id
+  LEFT JOIN ofertas o ON p.ofertaId = o.id
 `;
 
 // Fecha de hoy según el reloj local del servidor, en formato AAAA-MM-DD
@@ -55,39 +65,187 @@ const MENSAJE_CORREO_REPETIDO = 'Ya existe un candidato registrado con este corr
 // ==========================================
 // Registra al candidato y le genera una solicitud en estado "Pendiente".
 export const crearPostulacion = async (req, res) => {
-  const pool = getPool();
-  const conexion = await pool.getConnection();
-  try {
-    const error = errorCandidato(req.body);
-    if (error) return res.status(400).json({ error });
+  const archivo = req.file;
+  const datos = {
+    nombre: req.body?.nombre,
+    correo: req.body?.correo,
+    telefono: req.body?.telefono,
+  };
+  if (!texto(datos.nombre) || !texto(datos.correo) || !texto(datos.telefono)) {
+    return res.status(400).json({ error: 'Nombre, correo y teléfono son obligatorios.' });
+  }
+  if (texto(datos.nombre).length < 3) {
+    return res.status(400).json({ error: 'El nombre debe tener al menos 3 caracteres.' });
+  }
+  if (!/^\S+@\S+\.\S+$/.test(texto(datos.correo))) {
+    return res.status(400).json({ error: 'El correo electrónico no es válido.' });
+  }
+  if (!/^(\+?56)?\s?9\s?\d{4}\s?\d{4}$/.test(texto(datos.telefono))) {
+    return res.status(400).json({ error: 'El teléfono debe ser un celular chileno.' });
+  }
+  if (!archivo) return res.status(400).json({ error: 'Debes adjuntar tu CV.' });
+  if (!validarContenidoCV(archivo)) {
+    return res.status(400).json({ error: 'El contenido del archivo no coincide con un PDF, DOC o DOCX válido.' });
+  }
 
-    // Candidato y solicitud se guardan juntos: si uno falla, no queda ninguno a medias
-    await conexion.beginTransaction();
-    const [candidatoRes] = await conexion.query(
-      'INSERT INTO candidatos (nombre, correo, telefono, cargo, familiaCargo) VALUES (?, ?, ?, ?, ?)',
-      valoresCandidato(req.body)
+  const ofertaId = Number(req.body?.ofertaId);
+  if (!Number.isInteger(ofertaId) || ofertaId < 1) {
+    return res.status(400).json({ error: 'Debes seleccionar una oferta válida.' });
+  }
+
+  let conexion;
+  let carpetaCV;
+  let bloqueoAsignacionAdquirido = false;
+  try {
+    conexion = await getPool().getConnection();
+    const [bloqueos] = await conexion.query(
+      'SELECT GET_LOCK(?, 10) AS adquirido',
+      [LOCK_ASIGNACION_EVALUADOR]
     );
+    if (Number(bloqueos[0]?.adquirido) !== 1) {
+      return res.status(503).json({
+        error: 'No se pudo asignar un Evaluador en este momento. Intenta enviar la postulación nuevamente.',
+      });
+    }
+    bloqueoAsignacionAdquirido = true;
+    await conexion.beginTransaction();
+    const [ofertas] = await conexion.query(
+      'SELECT id, cargo, categoria FROM ofertas WHERE id = ? AND publicada = TRUE FOR UPDATE',
+      [ofertaId]
+    );
+
+    if (ofertas.length === 0) {
+      await conexion.rollback();
+      return res.status(404).json({ error: 'La oferta no existe o ya no está publicada.' });
+    }
+
+    const oferta = ofertas[0];
+    const datosCandidato = {
+      ...datos,
+      cargo: oferta.cargo,
+      familiaCargo: oferta.categoria,
+    };
+    const error = errorCandidato(datosCandidato);
+    if (error) {
+      await conexion.rollback();
+      return res.status(400).json({ error });
+    }
+
+    const [candidatosExistentes] = await conexion.query(
+      'SELECT id FROM candidatos WHERE correo = ? FOR UPDATE',
+      [texto(datosCandidato.correo).toLowerCase()]
+    );
+    let candidatoId;
+    if (candidatosExistentes.length > 0) {
+      candidatoId = candidatosExistentes[0].id;
+      await conexion.query(
+        'UPDATE candidatos SET nombre = ?, telefono = ?, cargo = ?, familiaCargo = ? WHERE id = ?',
+        [
+          texto(datosCandidato.nombre),
+          texto(datosCandidato.telefono),
+          texto(oferta.cargo),
+          texto(oferta.categoria),
+          candidatoId,
+        ]
+      );
+    } else {
+      const [candidatoRes] = await conexion.query(
+        'INSERT INTO candidatos (nombre, correo, telefono, cargo, familiaCargo) VALUES (?, ?, ?, ?, ?)',
+        valoresCandidato(datosCandidato)
+      );
+      candidatoId = candidatoRes.insertId;
+    }
+
+    const [postulacionesExistentes] = await conexion.query(
+      'SELECT id FROM postulaciones WHERE ofertaId = ? AND candidatoId = ? FOR UPDATE',
+      [oferta.id, candidatoId]
+    );
+    if (postulacionesExistentes.length > 0) {
+      await conexion.rollback();
+      return res.status(409).json({ error: 'Ya existe una postulación tuya para esta oferta.' });
+    }
+
+    const [evaluadores] = await conexion.query(
+      `SELECT u.id, u.nombre, COUNT(s.id) AS solicitudesAsignadas
+       FROM usuarios u
+       LEFT JOIN solicitudes s ON s.evaluador = u.nombre
+       WHERE u.rol = 'Evaluador' AND u.activo = TRUE
+       GROUP BY u.id, u.nombre
+       ORDER BY solicitudesAsignadas ASC, u.id ASC`
+    );
+    const evaluador = seleccionarEvaluadorMenosCargado(evaluadores);
+    if (!evaluador) {
+      await conexion.rollback();
+      return res.status(503).json({
+        error: 'No hay Evaluadores activos disponibles para recibir esta solicitud.',
+      });
+    }
+
     const [solicitudRes] = await conexion.query(
       'INSERT INTO solicitudes (candidatoId, cargo, familiaCargo, fechaSolicitud, estado, evaluador) VALUES (?, ?, ?, ?, ?, ?)',
-      [candidatoRes.insertId, texto(req.body.cargo), texto(req.body.familiaCargo), hoyISO(), 'Pendiente', 'Juan Pérez']
+      [candidatoId, texto(oferta.cargo), texto(oferta.categoria), hoyISO(), 'Pendiente', evaluador]
+    );
+
+    const almacenado = await guardarCV({
+      archivo,
+      nombrePostulante: texto(datosCandidato.nombre),
+    });
+    carpetaCV = almacenado.carpetaUnica;
+
+    const [postulacionRes] = await conexion.query(
+      `INSERT INTO postulaciones
+        (ofertaId, candidatoId, solicitudId, carpetaUnica, cvNombreOriginal, cvRuta, cvMimeType, cvTamano, fechaPostulacion)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        oferta.id,
+        candidatoId,
+        solicitudRes.insertId,
+        almacenado.carpetaUnica,
+        texto(archivo.originalname).slice(0, 255),
+        almacenado.rutaRelativa,
+        archivo.mimetype,
+        archivo.size,
+        hoyISO(),
+      ]
     );
     await conexion.commit();
 
     return res.status(201).json({
       success: true,
       mensaje: '¡Postulación enviada con éxito!',
-      candidatoId: candidatoRes.insertId,
+      candidatoId,
       solicitudId: solicitudRes.insertId,
+      postulacionId: postulacionRes.insertId,
     });
   } catch (error) {
-    await conexion.rollback();
+    if (conexion) {
+      try {
+        await conexion.rollback();
+      } catch (rollbackError) {
+        console.error('Error al revertir la postulación:', rollbackError);
+      }
+    }
+    if (carpetaCV) {
+      try {
+        await eliminarCV(carpetaCV);
+      } catch (limpiezaError) {
+        console.error('Error al eliminar un CV de una postulación fallida:', limpiezaError);
+      }
+    }
     if (error.code === 'ER_DUP_ENTRY') {
       return res.status(409).json({ error: 'Ya existe una postulación registrada con este correo electrónico.' });
     }
     console.error('Error al crear postulación:', error);
     return res.status(500).json({ error: 'Ocurrió un error en el servidor al registrar la postulación.' });
   } finally {
-    conexion.release();
+    if (conexion && bloqueoAsignacionAdquirido) {
+      try {
+        await conexion.query('SELECT RELEASE_LOCK(?)', [LOCK_ASIGNACION_EVALUADOR]);
+      } catch (error) {
+        console.error('Error al liberar el bloqueo de asignación de Evaluador:', error);
+      }
+    }
+    conexion?.release();
   }
 };
 
@@ -148,12 +306,20 @@ export const actualizarCandidato = async (req, res) => {
 export const obtenerSolicitudes = async (req, res) => {
   try {
     const { estado } = req.query;
+    const condiciones = [];
     const params = [];
     let query = SELECT_SOLICITUD;
 
     if (estado) {
-      query += ' WHERE s.estado = ?';
+      condiciones.push('s.estado = ?');
       params.push(estado);
+    }
+    if (req.usuario?.rol === 'Evaluador') {
+      condiciones.push('s.evaluador = ?');
+      params.push(req.usuario.nombre);
+    }
+    if (condiciones.length > 0) {
+      query += ` WHERE ${condiciones.join(' AND ')}`;
     }
     query += ' ORDER BY s.id DESC';
 
@@ -169,6 +335,9 @@ export const obtenerSolicitud = async (req, res) => {
   try {
     const [filas] = await getPool().query(`${SELECT_SOLICITUD} WHERE s.id = ?`, [req.params.id]);
     if (filas.length === 0) return res.status(404).json({ error: 'Solicitud no encontrada.' });
+    if (req.usuario?.rol === 'Evaluador' && filas[0].evaluador !== req.usuario.nombre) {
+      return res.status(403).json({ error: 'Solo puedes consultar solicitudes asignadas a ti.' });
+    }
 
     return res.json(filas[0]);
   } catch (error) {
@@ -210,6 +379,14 @@ export const iniciarEvaluacion = async (req, res) => {
     const { id } = req.params;
     const pool = getPool();
 
+    const [existentes] = await pool.query('SELECT estado, evaluador FROM solicitudes WHERE id = ?', [id]);
+    if (existentes.length === 0) {
+      return res.status(404).json({ error: 'Solicitud no encontrada.' });
+    }
+    if (req.usuario?.rol === 'Evaluador' && existentes[0].evaluador !== req.usuario.nombre) {
+      return res.status(403).json({ error: 'Solo el evaluador asignado puede iniciar esta evaluación.' });
+    }
+
     // Solo una solicitud Pendiente puede iniciarse: así una finalizada no vuelve atrás
     const [resultado] = await pool.query(
       "UPDATE solicitudes SET estado = 'En proceso' WHERE id = ? AND estado = 'Pendiente'",
@@ -217,10 +394,7 @@ export const iniciarEvaluacion = async (req, res) => {
     );
 
     if (resultado.affectedRows === 0) {
-      const [filas] = await pool.query('SELECT estado FROM solicitudes WHERE id = ?', [id]);
-      return filas.length === 0
-        ? res.status(404).json({ error: 'Solicitud no encontrada.' })
-        : res.status(409).json({ error: `La solicitud ya está en estado "${filas[0].estado}".` });
+      return res.status(409).json({ error: `La solicitud ya está en estado "${existentes[0].estado}".` });
     }
 
     return res.json({ success: true, mensaje: 'Evaluación iniciada exitosamente.' });
@@ -256,10 +430,13 @@ export const evaluarSolicitud = async (req, res) => {
 
     const pool = getPool();
     const [filas] = await pool.query(
-      "SELECT DATE_FORMAT(fechaSolicitud, '%Y-%m-%d') AS fechaSolicitud FROM solicitudes WHERE id = ?",
+      "SELECT DATE_FORMAT(fechaSolicitud, '%Y-%m-%d') AS fechaSolicitud, evaluador FROM solicitudes WHERE id = ?",
       [id]
     );
     if (filas.length === 0) return res.status(404).json({ error: 'Solicitud no encontrada.' });
+    if (req.usuario?.rol === 'Evaluador' && filas[0].evaluador !== req.usuario.nombre) {
+      return res.status(403).json({ error: 'Solo el evaluador asignado puede evaluar esta solicitud.' });
+    }
     if (fechaEvaluacion < filas[0].fechaSolicitud) {
       return res.status(400).json({ error: 'La fecha de evaluación no puede ser anterior a la solicitud.' });
     }
@@ -315,7 +492,7 @@ export const obtenerEstadisticas = async (req, res) => {
 // ==========================================
 export const resetearDatos = async (req, res) => {
   try {
-    await sembrarDatosIniciales();
+    await restaurarDatosIniciales();
     return res.json({ success: true, mensaje: 'Base de datos restaurada con datos iniciales.' });
   } catch (error) {
     console.error('Error al resetear datos:', error);

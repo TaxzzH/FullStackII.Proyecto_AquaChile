@@ -9,7 +9,7 @@ describe('catalogos', () => {
 
   test('guarda y cierra la sesión', () => {
     expect(getSesion()).toBeNull();
-    iniciarSesion({ id: 2, nombre: 'Sofía Lagos', rol: 'Analista' });
+    iniciarSesion({ id: 2, nombre: 'Sofía Lagos', rol: 'Analista' }, 'jwt-prueba');
     expect(getSesion().rol).toBe('Analista');
     cerrarSesion();
     expect(getSesion()).toBeNull();

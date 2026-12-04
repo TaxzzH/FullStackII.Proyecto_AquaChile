@@ -21,7 +21,7 @@ const totalDeTarjeta = async (titulo) =>
 afterEach(() => vi.restoreAllMocks());
 
 describe('Dashboard', () => {
-  test('muestra los totales de candidatos y de cada estado', async () => {
+  test('muestra indicadores a los roles de negocio', async () => {
     await evaluarSolicitud(3, { estado: 'Rechazada' });
     verDashboard();
 
@@ -32,7 +32,7 @@ describe('Dashboard', () => {
     expect(await totalDeTarjeta('Rechazadas')).toBe('1');
   });
 
-  test('avisa cuando el servidor no responde', async () => {
+  test('avisa cuando el servidor no responde a un rol de negocio', async () => {
     simularSinConexion();
     verDashboard();
 
@@ -40,7 +40,7 @@ describe('Dashboard', () => {
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy();
   });
 
-  test('solo el administrador puede resetear, y al hacerlo se actualizan los totales', async () => {
+  test('solo el administrador ve las pruebas y el reset; oculta las métricas de negocio', async () => {
     const { unmount } = verDashboard('Jefatura');
     await screen.findByText('Total de Candidatos');
     expect(screen.queryByRole('button', { name: 'Resetear datos de prueba' })).toBeNull();
@@ -49,27 +49,12 @@ describe('Dashboard', () => {
     await evaluarSolicitud(3, { estado: 'Rechazada' });
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     verDashboard('Administrador');
-    expect(await totalDeTarjeta('Rechazadas')).toBe('1');
+    expect(screen.queryByText('Total de Candidatos')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Enviar correo de prueba' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Agendar cita de prueba' })).toBeTruthy();
 
     await userEvent.click(screen.getByRole('button', { name: 'Resetear datos de prueba' }));
 
     expect(await screen.findByText('Datos de prueba restaurados.')).toBeTruthy();
-    expect(await totalDeTarjeta('Rechazadas')).toBe('0');
-  });
-
-  test('el administrador exporta los datos a un archivo JSON', async () => {
-    URL.createObjectURL = vi.fn(() => 'blob:prueba');
-    URL.revokeObjectURL = vi.fn();
-    const nombres = [];
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
-      nombres.push(this.download);
-    });
-
-    verDashboard('Administrador');
-    await screen.findByText('Total de Candidatos');
-    await userEvent.click(screen.getByRole('button', { name: 'Exportar datos (JSON)' }));
-
-    await vi.waitFor(() => expect(nombres).toEqual(['datos_aquachile.json']));
-    expect(URL.createObjectURL.mock.calls[0][0].type).toBe('application/json');
   });
 });

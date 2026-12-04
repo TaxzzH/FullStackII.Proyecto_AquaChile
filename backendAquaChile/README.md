@@ -1,6 +1,6 @@
 # Backend - Proyecto AquaChile (Node.js + Express + MySQL)
 
-Servidor API REST desarrollado con **Express** y **MySQL 2 (Promise)** para la gestión y persistencia de postulantes y evaluaciones psicolaborales de AquaChile.
+Servidor API REST desarrollado con **Express** y **MySQL 2 (Promise)** para administrar ofertas, postulaciones con CV y evaluaciones psicolaborales de AquaChile.
 
 ---
 
@@ -13,7 +13,8 @@ La base de datos se ejecuta localmente mediante **Laragon**:
 3. Verifica que el servicio **MySQL** figure activo en el puerto **`3306`**.
 4. **¡Listo!** No necesitas crear manualmente la base de datos ni las tablas:
    * Al iniciar el backend, el código crea automáticamente la base de datos `aquachile_db`.
-   * Si las tablas `candidatos` y `solicitudes` están vacías, inserta registros iniciales de prueba para que el sistema funcione de inmediato.
+   * Crea las tablas `usuarios`, `ofertas`, `candidatos`, `solicitudes` y `postulaciones`.
+   * Inserta usuarios, ofertas y datos iniciales de prueba cuando corresponde.
 
 > **Credenciales por defecto en Laragon:**
 > * **Host:** `localhost` (127.0.0.1)
@@ -45,7 +46,62 @@ La base de datos se ejecuta localmente mediante **Laragon**:
    Base de datos [aquachile_db] y tablas listas en MySQL (Laragon).
    Servidor Express AquaChile corriendo en: http://localhost:3000
    API disponible en: http://localhost:3000/api
+   Documentación Swagger en: http://localhost:3000/api-docs
    ```
+
+---
+
+## Documentación de la API (Swagger / OpenAPI)
+
+Con el backend levantado, abre **<http://localhost:3000/api-docs>**. Ahí está cada endpoint con sus parámetros, validaciones, ejemplos y códigos de error, y se puede probar desde el navegador:
+
+1. Abre `POST /api/auth/login`, presiona **Try it out** y ejecuta el ejemplo (`paula@aquachile.cl` / `AquaChile2026!`).
+2. Copia el `token` de la respuesta.
+3. Presiona **Authorize**, pega el token y confirma. Desde ahí los endpoints protegidos (con candado) envían el JWT.
+
+| Usuario de prueba | Rol |
+| :--- | :--- |
+| `paula@aquachile.cl` | Administrador |
+| `sofia@aquachile.cl` | Analista |
+| `juan@aquachile.cl`, `camila@aquachile.cl`, `rodrigo@aquachile.cl` | Evaluador |
+| `marta@aquachile.cl` | Jefatura |
+
+Todos usan la contraseña ficticia `AquaChile2026!`. La especificación en JSON está en <http://localhost:3000/api/openapi.json> (sirve para importarla en Postman).
+
+* **`src/docs/openapi.js`**: especificación OpenAPI 3 escrita a mano.
+* **`src/docs/swagger.js`**: publica Swagger UI y el JSON.
+* **`src/testing/openapi.test.js`**: falla si una ruta de `src/routes/api.js` queda sin documentar, si una ruta protegida no declara el JWT o si un error no tiene ejemplo.
+
+---
+
+## Asistente de IA (Google Gemini)
+
+En el detalle de una solicitud, Administrador, Analista y el Evaluador asignado pueden generar una **guía de entrevista orientativa**: criterios del cargo, preguntas sugeridas y qué observar en cada respuesta. Endpoint: `POST /api/solicitudes/:id/ia/entrevista`.
+
+**Configuración:** crea una clave gratuita en <https://aistudio.google.com/apikey> y agrégala al `.env` del backend:
+
+```env
+GEMINI_API_KEY=tu_clave
+GEMINI_MODEL=gemini-3.5-flash                # opcional
+GEMINI_MODEL_RESPALDO=gemini-3.5-flash-lite  # opcional: responde si el principal está saturado
+```
+
+Sin clave, el resto del sistema funciona igual y el asistente responde `503` con un mensaje claro.
+
+**Reglas de uso responsable (rúbrica EA3, punto 9a):**
+
+| Regla | Cómo se cumple |
+| :--- | :--- |
+| No enviar CV ni datos sensibles a terceros | La consulta SQL del asistente solo trae datos del cargo y la oferta. Nunca se envían nombre, correo, teléfono, CV, observaciones ni el nombre del evaluador. Las notas opcionales del analista pasan por un filtro que elimina correos, teléfonos y RUT (`src/services/datosParaIA.js`). |
+| La IA no decide | Las instrucciones del modelo prohíben puntajes, rankings y recomendaciones de contratar o descartar. El endpoint no modifica la solicitud. |
+| Mostrar los criterios usados | La respuesta incluye `transparencia`: datos enviados, datos excluidos, datos eliminados de las notas, modelo e instrucciones. La pantalla los muestra. |
+| Advertir limitaciones | Aviso de "Revisión humana obligatoria" y una lista de limitaciones detectadas por el modelo. |
+| Revisión humana obligatoria | Las preguntas solo se pueden copiar después de marcar "Revisé estas sugerencias…", y el texto copiado indica quién las revisó. |
+
+* **`src/services/gemini.js`**: llama a la API REST de Gemini con `fetch` y pide salida JSON con un esquema fijo.
+* **`src/services/datosParaIA.js`**: arma los datos que se envían y elimina datos personales.
+* **`src/controllers/iaController.js`**: valida permisos y devuelve la guía con la información de transparencia.
+* **`src/testing/ia.test.js`**: prueba el filtro, el cliente de Gemini con la API simulada (sin gastar cuota) y los permisos de la ruta.
 
 ---
 
@@ -56,22 +112,21 @@ A continuación se explican los componentes fundamentales de la arquitectura:
 ### 1. Servidor y Configuración
 * **`src/app.js`**: Punto de entrada del servidor Express. Configura los middlewares globales:
   * **CORS:** Permite peticiones cruzadas desde el frontend de React (`http://localhost:5173`).
-  * **express.json:** Procesa peticiones con cuerpo en formato JSON (`req.body`).
+  * **express.json:** Procesa peticiones con cuerpo en formato JSON (`req.body`); la carga CV usa `multipart/form-data`.
   * **Rutas:** Monta los endpoints bajo el prefijo `/api`.
   * **Arranque:** Conecta a MySQL e inicia el listener en el puerto 3000.
 * **`.env`** (opcional, se crea copiando `.env.example` y no se sube al repositorio): Archivo de variables de entorno con las credenciales de conexión (`PORT`, `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_PORT`). Permite cambiar credenciales sin tocar el código fuente.
-* **`package.json`**: Define los scripts (`dev`, `start`), el tipo de módulo ES (`"type": "module"`) y las dependencias (`express`, `mysql2`, `cors`, `dotenv`, `nodemon`).
+* **`package.json`**: Define los scripts (`dev`, `start`, `test`), el tipo de módulo ES (`"type": "module"`) y las dependencias del backend.
 
 ### 2. Base de Datos y Persistencia
-* **`src/config/db.js`**: Gestiona la conexión con MySQL mediante un Pool de conexiones (`mysql2/promise`). Incluye:
-  * Creación automática de la base de datos `aquachile_db` si no existe.
-  * Creación automática de las tablas relacionales:
-    * `candidatos` (id, nombre, correo único, teléfono, cargo, familiaCargo).
-    * `solicitudes` (id, candidatoId foránea, fechaSolicitud, estado, evaluador, fechaEvaluacion, observaciones).
+* **`src/config/db.js`**: Gestiona la conexión con MySQL mediante un Pool (`mysql2/promise`) y variables de entorno. Incluye:
+  * Creación automática de la base de datos local; para una BD administrada se puede configurar `DB_SKIP_CREATE=true` y `DB_SSL=true` cuando corresponda.
+  * Tablas relacionales de usuarios, ofertas, candidatos, solicitudes y postulaciones. Las postulaciones vinculan oferta, candidato, solicitud y metadatos del CV.
   * Función `sembrarDatosIniciales()` para poblar la base de datos al arrancar por primera vez o al usar el botón de reinicio.
+* **`src/services/archivoCV.js`** y **`src/middlewares/subidaCV.js`**: Guardan CV en el directorio privado `UPLOADS_DIR`, validan formato/tamaño y resuelven rutas relativas para facilitar cambiar el backend de almacenamiento sin modificar la BD.
 
 ### 3. Rutas y Controladores
-* **`src/routes/api.js`**: Mapea las URLs y los métodos HTTP (GET, POST, PUT, PATCH) con sus respectivos controladores.
+* **`src/routes/api.js`**: Mapea las rutas públicas y protegidas; las operaciones internas usan JWT y permisos por rol.
 * **`src/controllers/postulacionController.js`**: Contiene la lógica del negocio y las consultas SQL:
   * `crearPostulacion`: Valida campos, registra al candidato e inserta su solicitud en estado *"Pendiente"*.
   * `obtenerCandidatos`: Retorna la lista de postulantes y el estado de su solicitud.
@@ -87,15 +142,27 @@ A continuación se explican los componentes fundamentales de la arquitectura:
 
 | Método | Ruta | Descripción |
 | :--- | :--- | :--- |
-| **POST** | `/api/postulaciones` | Recibe la postulación del formulario público y crea el candidato con su solicitud *Pendiente*. |
+| **GET** | `/api/ofertas/publicadas` | Lista ofertas publicadas; acepta búsqueda `?q=` y filtro `?categoria=`. |
+| **GET** | `/api/ofertas/publicadas/:id` | Devuelve el detalle público de una oferta publicada. |
+| **GET** | `/api/ofertas` | Lista ofertas para usuarios internos autenticados. |
+| **GET** | `/api/ofertas/:id` | Consulta una oferta desde el panel interno. |
+| **POST** | `/api/ofertas` | Crea una oferta (Administrador o Analista). |
+| **PUT** | `/api/ofertas/:id` | Edita o publica/despublica una oferta (Administrador o Analista). |
+| **DELETE** | `/api/ofertas/:id` | Elimina una oferta sin postulaciones asociadas; de lo contrario debe despublicarse para conservar el historial. |
+| **POST** | `/api/postulaciones` | Recibe `multipart/form-data` (`nombre`, `correo`, `telefono`, `ofertaId`, `cv`) y guarda candidato, solicitud y postulación vinculados. CV PDF/DOC/DOCX, máximo 5 MB. |
 | **GET** | `/api/candidatos` | Lista los candidatos registrados. |
 | **POST** | `/api/candidatos` | Registra un candidato desde el sistema interno. |
 | **PUT** | `/api/candidatos/:id` | Actualiza los datos de un candidato. |
 | **GET** | `/api/solicitudes` | Lista las solicitudes de evaluación (acepta parámetro opcional `?estado=En proceso`, etc.). |
 | **POST** | `/api/solicitudes` | Crea una solicitud para un candidato existente. |
 | **GET** | `/api/solicitudes/:id` | Devuelve el detalle de una solicitud. |
+| **GET** | `/api/solicitudes/:id/cv` | Descarga el CV con autenticación; Admin/Analista pueden acceder y Evaluador solo a solicitudes asignadas. |
 | **PATCH** | `/api/solicitudes/:id/iniciar` | Cambia una solicitud *"Pendiente"* a *"En proceso"*. |
 | **PATCH** | `/api/solicitudes/:id/evaluar` | Guarda la evaluación como *"En proceso"*, *"Finalizada"* o *"Rechazada"*. |
 | **GET** | `/api/estadisticas` | Devuelve los contadores en tiempo real para el panel principal. |
 | **POST** | `/api/reset` | Restaura los datos iniciales de prueba en MySQL. |
 | **GET** | `/api/health` | Comprobación de estado del servidor. |
+
+Los archivos no se sirven como contenido estático. Configura `UPLOADS_DIR` para un directorio privado persistente y excluido de Git. Si se despliega en una plataforma con disco efímero, se debe añadir un volumen persistente o almacenamiento de objetos antes de usar el flujo de CV.
+
+Las pruebas de backend se ejecutan con `npm test`.
