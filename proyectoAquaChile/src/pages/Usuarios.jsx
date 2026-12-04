@@ -3,7 +3,7 @@ import { Alert, Button, Card, Form, Table } from 'react-bootstrap';
 import EstadoCarga from '../components/molecules/EstadoCarga';
 import PlantillaPagina from '../components/templates/PlantillaPagina';
 import { useCarga } from '../hooks/useCarga';
-import { actualizarUsuario, crearUsuario, obtenerUsuarios } from '../services/api';
+import { actualizarUsuario, crearUsuario, eliminarUsuario, obtenerUsuarios } from '../services/api';
 
 const ROLES = ['Administrador', 'Analista', 'Evaluador', 'Jefatura'];
 const FORMULARIO_VACIO = { nombre: '', correo: '', password: '', rol: 'Jefatura' };
@@ -64,10 +64,25 @@ function Usuarios({ usuarioActual }) {
     }
   };
 
+  const handleEliminar = async (usuario) => {
+    if (!window.confirm(`¿Eliminar permanentemente la cuenta de ${usuario.nombre}?`)) return;
+    setProcesandoId(usuario.id);
+    setAviso(null);
+    try {
+      await eliminarUsuario(usuario.id);
+      setAviso({ tipo: 'success', texto: `La cuenta de ${usuario.nombre} fue eliminada.` });
+      await recargar();
+    } catch (err) {
+      setAviso({ tipo: 'danger', texto: err.message });
+    } finally {
+      setProcesandoId(null);
+    }
+  };
+
   return (
     <PlantillaPagina
       titulo="Administrar usuarios"
-      descripcion="Crea cuentas internas, asigna roles y activa o desactiva el acceso."
+      descripcion="Crea cuentas internas, asigna roles, activa o desactiva el acceso y elimina cuentas."
     >
       {aviso && <Alert variant={aviso.tipo} dismissible onClose={() => setAviso(null)}>{aviso.texto}</Alert>}
 
@@ -162,14 +177,35 @@ function Usuarios({ usuarioActual }) {
                       </div>
                     </td>
                     <td>
-                      <Button
-                        variant={usuario.activo ? 'outline-danger' : 'outline-success'}
-                        size="sm"
-                        disabled={procesandoId === usuario.id || usuario.id === usuarioActual.id}
-                        onClick={() => handleCambiarEstado(usuario)}
-                      >
-                        {usuario.activo ? 'Desactivar' : 'Activar'}
-                      </Button>
+                      <div className="d-flex gap-2">
+                        <Button
+                          variant={usuario.activo ? 'outline-danger' : 'outline-success'}
+                          size="sm"
+                          disabled={procesandoId === usuario.id || usuario.id === usuarioActual.id}
+                          onClick={() => handleCambiarEstado(usuario)}
+                        >
+                          {usuario.activo ? 'Desactivar' : 'Activar'}
+                        </Button>
+                        <Button
+                          variant="outline-danger"
+                          size="sm"
+                          disabled={procesandoId === usuario.id || usuario.id === usuarioActual.id}
+                          aria-label={`Eliminar cuenta de ${usuario.nombre}`}
+                          onClick={() => handleEliminar(usuario)}
+                        >
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="16"
+                            height="16"
+                            fill="currentColor"
+                            viewBox="0 0 16 16"
+                            aria-hidden="true"
+                          >
+                            <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z" />
+                            <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1 0-2H5.5l1-1h3l1 1h3a1 1 0 0 1 1 1M4 4v9a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4zM5.5 2l-.5.5h6L10.5 2z" />
+                          </svg>
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}

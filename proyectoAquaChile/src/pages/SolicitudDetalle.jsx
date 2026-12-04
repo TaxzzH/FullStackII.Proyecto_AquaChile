@@ -99,33 +99,34 @@ function SolicitudDetalle({ usuario }) {
               <div className="dato-etiqueta">Resultado u observaciones</div>
               <p>{solicitud.observaciones || 'Sin observaciones'}</p>
 
-              {solicitud.cvNombreOriginal && puedeDescargarCV(usuario, solicitud) && (
-                <Button
-                  className="mb-3"
-                  variant="outline-secondary"
-                  disabled={descargandoCV}
-                  onClick={handleDescargarCV}
-                >
-                  {descargandoCV ? 'Descargando CV...' : `Descargar CV: ${solicitud.cvNombreOriginal}`}
-                </Button>
-              )}
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                {solicitud.cvNombreOriginal && puedeDescargarCV(usuario, solicitud) && (
+                  <Button
+                    variant="outline-secondary"
+                    disabled={descargandoCV}
+                    onClick={handleDescargarCV}
+                  >
+                    {descargandoCV ? 'Descargando CV...' : 'Descargar CV'}
+                  </Button>
+                )}
 
-              {habilitado && solicitud.estado === 'Pendiente' && (
-                <Button variant="primary" disabled={enviando} onClick={() => ejecutar(() => iniciarEvaluacion(solicitud.id))}>
-                  Iniciar Evaluación
-                </Button>
-              )}
-              {habilitado && solicitud.estado !== 'Pendiente' && (
-                <Button
-                  variant={solicitud.estado === 'En proceso' ? 'primary' : 'outline-secondary'}
-                  onClick={() => {
-                    setErrorAccion('');
-                    setEvaluando(true);
-                  }}
-                >
-                  {solicitud.estado === 'En proceso' ? 'Registrar Evaluación' : 'Editar Evaluación'}
-                </Button>
-              )}
+                {habilitado && solicitud.estado === 'Pendiente' && (
+                  <Button variant="primary" disabled={enviando} onClick={() => ejecutar(() => iniciarEvaluacion(solicitud.id))}>
+                    Iniciar Evaluación
+                  </Button>
+                )}
+                {habilitado && solicitud.estado !== 'Pendiente' && (
+                  <Button
+                    variant={solicitud.estado === 'En proceso' ? 'primary' : 'outline-secondary'}
+                    onClick={() => {
+                      setErrorAccion('');
+                      setEvaluando(true);
+                    }}
+                  >
+                    {solicitud.estado === 'En proceso' ? 'Registrar Evaluación' : 'Editar Evaluación'}
+                  </Button>
+                )}
+              </div>
             </Card.Body>
           </Card>
         )}

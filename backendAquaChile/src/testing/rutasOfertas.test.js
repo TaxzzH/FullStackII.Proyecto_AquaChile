@@ -56,6 +56,7 @@ test('solo Jefatura gestiona registros y solo Evaluador inicia o registra evalua
   assert.deepEqual(rolesDeRuta('/solicitudes/:id/iniciar', 'patch'), ['Evaluador']);
   assert.deepEqual(rolesDeRuta('/solicitudes/:id/evaluar', 'patch'), ['Evaluador']);
   assert.deepEqual(rolesDeRuta('/usuarios', 'get'), ['Administrador']);
+  assert.deepEqual(rolesDeRuta('/usuarios/:id', 'delete'), ['Administrador']);
   assert.deepEqual(rolesDeRuta('/estadisticas', 'get'), ['Jefatura', 'Analista', 'Evaluador']);
 });
 

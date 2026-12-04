@@ -74,6 +74,12 @@ describe('Solicitudes', () => {
 });
 
 describe('SolicitudDetalle', () => {
+  test('el botón de descarga no muestra el nombre del archivo', async () => {
+    verDetalle(1, juan);
+
+    expect(await screen.findByRole('button', { name: 'Descargar CV' })).toBeTruthy();
+  });
+
   test('lee el id de la URL, muestra los datos y permite iniciar la evaluación', async () => {
     verDetalle(1, juan);
     expect(await screen.findByText('Solicitud de María González')).toBeTruthy();
@@ -196,6 +202,7 @@ describe('RellenarNuevoFormulario', () => {
     expect((await obtenerSolicitudes()).at(-1)).toMatchObject({
       nombreCandidato: 'Ana Ficticia',
       estado: 'Pendiente',
+      evaluador: 'Camila Fuentes',
       cargo: 'Operador de Planta',
       cvNombreOriginal: 'CV-Ana.pdf',
       ofertaId: 1,

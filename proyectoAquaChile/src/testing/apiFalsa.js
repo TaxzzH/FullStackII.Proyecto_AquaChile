@@ -9,7 +9,7 @@ const CANDIDATOS = [
 ];
 
 const SOLICITUDES = [
-  { id: 1, candidatoId: 1, cargo: 'Operador de Planta', familiaCargo: 'Operaciones', fechaSolicitud: '2026-10-20', estado: 'Pendiente', evaluador: 'Juan Pérez', fechaEvaluacion: null, observaciones: null },
+  { id: 1, candidatoId: 1, cargo: 'Operador de Planta', familiaCargo: 'Operaciones', fechaSolicitud: '2026-10-20', estado: 'Pendiente', evaluador: 'Juan Pérez', fechaEvaluacion: null, observaciones: null, cvNombreOriginal: 'CV-Maria-Gonzalez-Postulacion-Operador-de-Planta-2026.pdf' },
   { id: 2, candidatoId: 2, cargo: 'Analista de Calidad', familiaCargo: 'Calidad', fechaSolicitud: '2026-10-22', estado: 'Pendiente', evaluador: 'Juan Pérez', fechaEvaluacion: null, observaciones: null },
   { id: 3, candidatoId: 3, cargo: 'Jefe de Turno', familiaCargo: 'Operaciones', fechaSolicitud: '2026-10-18', estado: 'En proceso', evaluador: 'Juan Pérez', fechaEvaluacion: '2026-10-25', observaciones: 'Entrevista técnica completada.' },
   { id: 4, candidatoId: 4, cargo: 'Técnico Mantenimiento', familiaCargo: 'Mantenimiento', fechaSolicitud: '2026-10-15', estado: 'Finalizada', evaluador: 'Juan Pérez', fechaEvaluacion: '2026-10-21', observaciones: 'Aprobado.' },
@@ -138,7 +138,13 @@ export const enviarPostulacion = (datos) =>
       familiaCargo: oferta.categoria,
       fechaSolicitud: '2026-11-02',
       estado: 'Pendiente',
-      evaluador: 'Juan Pérez',
+      evaluador: usuarios
+        .filter((usuario) => usuario.rol === 'Evaluador')
+        .map((usuario) => ({
+          ...usuario,
+          solicitudesAsignadas: solicitudes.filter((solicitud) => solicitud.evaluador === usuario.nombre).length,
+        }))
+        .sort((a, b) => a.solicitudesAsignadas - b.solicitudesAsignadas || a.id - b.id)[0].nombre,
       fechaEvaluacion: null,
       observaciones: null,
       postulacionId,
@@ -274,6 +280,12 @@ export const iniciarSesionApi = (correo, password) =>
 export const obtenerPerfil = () => responder(() => ({ usuario: usuarios[0] }));
 
 export const obtenerUsuarios = () => responder(() => usuariosInternos.map((usuario) => ({ ...usuario })));
+export const obtenerUsuariosDemo = () =>
+  responder(() =>
+    usuariosInternos
+      .filter((usuario) => usuario.activo && usuarios.some((usuarioDemo) => usuarioDemo.correo === usuario.correo))
+      .map(({ id, nombre, correo, rol }) => ({ id, nombre, correo, rol }))
+  );
 
 export const crearUsuario = (datos) =>
   responder(() => {
@@ -291,6 +303,12 @@ export const actualizarUsuario = (id, datos) =>
     usuariosInternos = usuariosInternos.map((usuario) =>
       usuario.id === Number(id) ? { ...usuario, ...datos } : usuario
     );
+    return { success: true };
+  });
+
+export const eliminarUsuario = (id) =>
+  responder(() => {
+    usuariosInternos = usuariosInternos.filter((usuario) => usuario.id !== Number(id));
     return { success: true };
   });
 

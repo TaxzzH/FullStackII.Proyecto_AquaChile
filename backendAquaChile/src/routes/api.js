@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import { login, perfil } from '../controllers/authController.js';
+import { listarUsuariosDemo, login, perfil } from '../controllers/authController.js';
 import { descargarCV } from '../controllers/archivoController.js';
 import { sugerirGuiaEntrevista } from '../controllers/iaController.js';
-import { actualizarUsuario, crearUsuario, listarUsuarios } from '../controllers/usuariosController.js';
+import { actualizarUsuario, crearUsuario, eliminarUsuario, listarUsuarios } from '../controllers/usuariosController.js';
 import {
   actualizarOferta,
   crearOferta,
@@ -32,12 +32,14 @@ const router = Router();
 
 // Autenticación JWT (público: login; protegido: perfil)
 router.post('/auth/login', login);
+router.get('/auth/usuarios-demo', listarUsuariosDemo);
 router.get('/auth/me', autenticarJWT, perfil);
 
 // Administración de usuarios y roles: solo Administrador
 router.get('/usuarios', autenticarJWT, requerirRol('Administrador'), listarUsuarios);
 router.post('/usuarios', autenticarJWT, requerirRol('Administrador'), crearUsuario);
 router.patch('/usuarios/:id', autenticarJWT, requerirRol('Administrador'), actualizarUsuario);
+router.delete('/usuarios/:id', autenticarJWT, requerirRol('Administrador'), eliminarUsuario);
 
 // Ofertas públicas y administración interna
 router.get('/ofertas/publicadas', listarOfertasPublicadas);

@@ -52,7 +52,7 @@ function Dashboard({ usuario }) {
   };
 
   const handleReset = async () => {
-    if (!window.confirm("¿Seguro que quieres reiniciar los datos de prueba? Se perderán los registros creados.")) return;
+    if (!window.confirm("¿Seguro que quieres reiniciar los datos de prueba? Se eliminarán los usuarios, candidatos y ofertas agregados, y se restaurarán los datos base.")) return;
     try {
       await resetearDatosBD();
       setAviso({ tipo: "success", texto: "Datos de prueba restaurados." });

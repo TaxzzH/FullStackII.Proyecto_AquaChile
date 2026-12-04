@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { Card, Col, Container, Row } from 'react-bootstrap';
+import { Alert, Card, Col, Container, Row } from 'react-bootstrap';
 import { Navigate } from 'react-router-dom';
 import FormularioIngreso from '../components/organisms/FormularioIngreso';
-import { usuarios } from '../data/catalogos';
-import { iniciarSesionApi } from '../services/api';
+import { useCarga } from '../hooks/useCarga';
+import { iniciarSesionApi, obtenerUsuariosDemo } from '../services/api';
 
 function Login({ usuario, onIngresar }) {
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState('');
+  const { datos: usuariosDemo, error: errorUsuarios } = useCarga(obtenerUsuariosDemo);
 
   if (usuario) return <Navigate to="/" replace />;
 
@@ -34,8 +35,9 @@ function Login({ usuario, onIngresar }) {
               <p className="text-body-secondary">
                 Acceso interno autenticado con JWT para el equipo de Reclutamiento y Selección.
               </p>
+              {errorUsuarios && <Alert variant="warning">{errorUsuarios}</Alert>}
               <FormularioIngreso
-                usuarios={usuarios}
+                usuarios={usuariosDemo ?? []}
                 cargando={cargando}
                 errorServidor={error}
                 onIngresar={handleSubmit}

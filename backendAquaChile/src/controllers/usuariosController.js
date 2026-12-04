@@ -134,3 +134,55 @@ export const actualizarUsuario = async (req, res) => {
     conexion?.release();
   }
 };
+
+export const eliminarUsuario = async (req, res) => {
+  if (!idValido(req.params.id)) {
+    return res.status(400).json({ error: 'El identificador de usuario no es válido.' });
+  }
+
+  const usuarioId = Number(req.params.id);
+  if (usuarioId === Number(req.usuario.id)) {
+    return res.status(400).json({ error: 'No puedes eliminar tu propia cuenta.' });
+  }
+
+  let conexion;
+  try {
+    conexion = await getPool().getConnection();
+    await conexion.beginTransaction();
+    const [usuarios] = await conexion.query(
+      'SELECT id, rol, activo FROM usuarios WHERE id = ? FOR UPDATE',
+      [usuarioId]
+    );
+    if (usuarios.length === 0) {
+      await conexion.rollback();
+      return res.status(404).json({ error: 'Usuario no encontrado.' });
+    }
+
+    const usuario = usuarios[0];
+    if (usuario.rol === 'Administrador' && Boolean(usuario.activo)) {
+      const [administradores] = await conexion.query(
+        "SELECT id FROM usuarios WHERE rol = 'Administrador' AND activo = TRUE FOR UPDATE"
+      );
+      if (administradores.length <= 1) {
+        await conexion.rollback();
+        return res.status(409).json({ error: 'Debe mantenerse al menos un Administrador activo.' });
+      }
+    }
+
+    await conexion.query('DELETE FROM usuarios WHERE id = ?', [usuarioId]);
+    await conexion.commit();
+    return res.json({ success: true });
+  } catch (error) {
+    if (conexion) {
+      try {
+        await conexion.rollback();
+      } catch (rollbackError) {
+        console.error('Error al revertir la eliminación del usuario:', rollbackError);
+      }
+    }
+    console.error('Error al eliminar usuario:', error);
+    return res.status(500).json({ error: 'Error al eliminar el usuario.' });
+  } finally {
+    conexion?.release();
+  }
+};

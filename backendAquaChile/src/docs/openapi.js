@@ -312,6 +312,16 @@ export const especificacionOpenAPI = {
         },
       },
     },
+    '/api/auth/usuarios-demo': {
+      get: {
+        tags: ['Autenticación'],
+        summary: 'Listar cuentas demo activas con su rol actual para el login',
+        responses: {
+          200: json(lista('Usuario'), [{ id: 1, nombre: 'Paula Reyes', correo: 'paula@aquachile.cl', rol: 'Administrador' }]),
+          500: E500('Error al consultar los usuarios de prueba.'),
+        },
+      },
+    },
 
     // ===== Usuarios =====
     '/api/usuarios': {
@@ -395,6 +405,22 @@ export const especificacionOpenAPI = {
           404: E404('Usuario no encontrado.'),
           409: E409('Debe mantenerse al menos un Administrador activo.'),
           500: E500('Error al actualizar el usuario.'),
+        },
+      },
+      delete: {
+        tags: ['Usuarios'],
+        summary: 'Eliminar una cuenta de usuario',
+        description: 'Solo Administrador. No permite eliminar la propia cuenta ni dejar el sistema sin un Administrador activo.',
+        security: conJWT,
+        parameters: [paramId('ID del usuario')],
+        responses: {
+          200: json(ref('Exito'), { success: true }),
+          400: E400('No puedes eliminar tu propia cuenta.'),
+          401: E401,
+          403: E403(),
+          404: E404('Usuario no encontrado.'),
+          409: E409('Debe mantenerse al menos un Administrador activo.'),
+          500: E500('Error al eliminar el usuario.'),
         },
       },
     },
@@ -515,6 +541,7 @@ export const especificacionOpenAPI = {
         description: [
           'No requiere sesión. En una sola transacción registra o actualiza el candidato, crea su solicitud en estado **Pendiente**',
           'y la postulación vinculada a la oferta. El CV se guarda en una carpeta privada con el nombre del postulante y un identificador único.',
+          'La solicitud se asigna automáticamente al Evaluador activo con menos solicitudes asignadas; los empates se resuelven por ID de usuario.',
           '',
           'Validaciones del CV: PDF, DOC o DOCX; máximo 5 MB; la extensión y el contenido real del archivo deben coincidir.',
         ].join('\n'),
@@ -554,6 +581,7 @@ export const especificacionOpenAPI = {
           400: E400('El CV debe ser un archivo PDF, DOC o DOCX.'),
           404: E404('La oferta no existe o ya no está publicada.'),
           409: E409('Ya existe una postulación tuya para esta oferta.'),
+          503: error('No hay Evaluadores disponibles', 'No hay Evaluadores activos disponibles para recibir esta solicitud.'),
           500: E500('Ocurrió un error en el servidor al registrar la postulación.'),
         },
       },
@@ -855,7 +883,7 @@ export const especificacionOpenAPI = {
       post: {
         tags: ['Dashboard y sistema'],
         summary: 'Restaurar los datos de prueba',
-        description: 'Solo Administrador. Borra candidatos, solicitudes y postulaciones y vuelve a cargar los datos ficticios iniciales.',
+        description: 'Solo Administrador. Restaura los usuarios, candidatos y ofertas iniciales, eliminando los registros y cuentas agregados posteriormente.',
         security: conJWT,
         responses: {
           200: json(

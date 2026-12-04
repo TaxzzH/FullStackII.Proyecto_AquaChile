@@ -3,7 +3,8 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Usuarios from '../pages/Usuarios';
-import { obtenerUsuarios, reiniciarApiFalsa } from './apiFalsa';
+import Login from '../pages/Login';
+import { actualizarUsuario, obtenerUsuarios, reiniciarApiFalsa } from './apiFalsa';
 
 vi.mock('../services/api', () => import('./apiFalsa'));
 
@@ -51,5 +52,24 @@ describe('Usuarios', () => {
     await userEvent.click(within(filaActualizada).getByRole('button', { name: 'Activar' }));
     expect(await screen.findByText('La cuenta de Sofía Lagos quedó activa.')).toBeTruthy();
     expect((await obtenerUsuarios()).find((usuario) => usuario.id === 2).activo).toBe(true);
+  });
+
+  test('el administrador puede eliminar otra cuenta, pero no la propia', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<MemoryRouter><Usuarios usuarioActual={admin} /></MemoryRouter>);
+
+    const fila = (await screen.findByText('Sofía Lagos')).closest('tr');
+    await userEvent.click(within(fila).getByRole('button', { name: 'Eliminar cuenta de Sofía Lagos' }));
+
+    expect(await screen.findByText('La cuenta de Sofía Lagos fue eliminada.')).toBeTruthy();
+    expect((await obtenerUsuarios()).some((usuario) => usuario.id === 2)).toBe(false);
+    expect(screen.getByRole('button', { name: 'Eliminar cuenta de Paula Reyes' }).disabled).toBe(true);
+  });
+
+  test('el login muestra el rol vigente en sus accesos rápidos', async () => {
+    await actualizarUsuario(2, { rol: 'Jefatura' });
+    render(<MemoryRouter><Login usuario={null} onIngresar={vi.fn()} /></MemoryRouter>);
+
+    expect(await screen.findByRole('button', { name: 'Sofía Lagos (Jefatura)' })).toBeTruthy();
   });
 });
