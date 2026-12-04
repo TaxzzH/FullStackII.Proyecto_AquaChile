@@ -44,9 +44,11 @@ function Candidatos({ usuario }) {
         <>
           {gestiona && <Button as={Link} to="/candidatos/nuevo" variant="primary">Registrar candidato</Button>}
           {gestiona && <Button as={Link} to="/solicitudes/nueva" variant="outline-secondary">Nueva solicitud</Button>}
-          <Button variant="outline-secondary" onClick={() => descargarCSV("candidatos.csv", candidatos, COLUMNAS_CANDIDATOS)}>
-            Exportar a Excel
-          </Button>
+          {puede(usuario, "exportarDatos") && (
+            <Button variant="outline-secondary" onClick={() => descargarCSV("candidatos.csv", candidatos, COLUMNAS_CANDIDATOS)}>
+              Exportar a Excel
+            </Button>
+          )}
         </>
       }
     >

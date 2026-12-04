@@ -1,7 +1,9 @@
-import { getPool, sembrarDatosIniciales } from '../config/db.js';
+import { getPool, restaurarDatosIniciales } from '../config/db.js';
 import { eliminarCV, guardarCV } from '../services/archivoCV.js';
+import { seleccionarEvaluadorMenosCargado } from '../services/asignacionEvaluador.js';
 import { validarContenidoCV } from '../middlewares/subidaCV.js';
 
+const LOCK_ASIGNACION_EVALUADOR = 'aquachile:asignacion_evaluador_postulacion';
 const SELECT_SOLICITUD = `
   SELECT
     s.id,
@@ -93,8 +95,19 @@ export const crearPostulacion = async (req, res) => {
 
   let conexion;
   let carpetaCV;
+  let bloqueoAsignacionAdquirido = false;
   try {
     conexion = await getPool().getConnection();
+    const [bloqueos] = await conexion.query(
+      'SELECT GET_LOCK(?, 10) AS adquirido',
+      [LOCK_ASIGNACION_EVALUADOR]
+    );
+    if (Number(bloqueos[0]?.adquirido) !== 1) {
+      return res.status(503).json({
+        error: 'No se pudo asignar un Evaluador en este momento. Intenta enviar la postulación nuevamente.',
+      });
+    }
+    bloqueoAsignacionAdquirido = true;
     await conexion.beginTransaction();
     const [ofertas] = await conexion.query(
       'SELECT id, cargo, categoria FROM ofertas WHERE id = ? AND publicada = TRUE FOR UPDATE',
@@ -152,9 +165,25 @@ export const crearPostulacion = async (req, res) => {
       return res.status(409).json({ error: 'Ya existe una postulación tuya para esta oferta.' });
     }
 
+    const [evaluadores] = await conexion.query(
+      `SELECT u.id, u.nombre, COUNT(s.id) AS solicitudesAsignadas
+       FROM usuarios u
+       LEFT JOIN solicitudes s ON s.evaluador = u.nombre
+       WHERE u.rol = 'Evaluador' AND u.activo = TRUE
+       GROUP BY u.id, u.nombre
+       ORDER BY solicitudesAsignadas ASC, u.id ASC`
+    );
+    const evaluador = seleccionarEvaluadorMenosCargado(evaluadores);
+    if (!evaluador) {
+      await conexion.rollback();
+      return res.status(503).json({
+        error: 'No hay Evaluadores activos disponibles para recibir esta solicitud.',
+      });
+    }
+
     const [solicitudRes] = await conexion.query(
       'INSERT INTO solicitudes (candidatoId, cargo, familiaCargo, fechaSolicitud, estado, evaluador) VALUES (?, ?, ?, ?, ?, ?)',
-      [candidatoId, texto(oferta.cargo), texto(oferta.categoria), hoyISO(), 'Pendiente', 'Juan Pérez']
+      [candidatoId, texto(oferta.cargo), texto(oferta.categoria), hoyISO(), 'Pendiente', evaluador]
     );
 
     const almacenado = await guardarCV({
@@ -209,6 +238,13 @@ export const crearPostulacion = async (req, res) => {
     console.error('Error al crear postulación:', error);
     return res.status(500).json({ error: 'Ocurrió un error en el servidor al registrar la postulación.' });
   } finally {
+    if (conexion && bloqueoAsignacionAdquirido) {
+      try {
+        await conexion.query('SELECT RELEASE_LOCK(?)', [LOCK_ASIGNACION_EVALUADOR]);
+      } catch (error) {
+        console.error('Error al liberar el bloqueo de asignación de Evaluador:', error);
+      }
+    }
     conexion?.release();
   }
 };
@@ -456,7 +492,7 @@ export const obtenerEstadisticas = async (req, res) => {
 // ==========================================
 export const resetearDatos = async (req, res) => {
   try {
-    await sembrarDatosIniciales();
+    await restaurarDatosIniciales();
     return res.json({ success: true, mensaje: 'Base de datos restaurada con datos iniciales.' });
   } catch (error) {
     console.error('Error al resetear datos:', error);

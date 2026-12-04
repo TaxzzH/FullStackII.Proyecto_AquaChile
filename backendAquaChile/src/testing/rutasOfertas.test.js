@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import express from 'express';
-import jwt from 'jsonwebtoken';
 import test from 'node:test';
 import { procesarCV } from '../middlewares/subidaCV.js';
 
@@ -36,32 +35,29 @@ test('exige JWT para consultar la administración de ofertas', async () => {
   assert.equal(respuestaCV.status, 401);
 });
 
-test('rechaza a un evaluador que intenta crear una oferta', async () => {
-  const token = jwt.sign(
-    { sub: 3, nombre: 'Juan Pérez', correo: 'juan@aquachile.cl', rol: 'Evaluador' },
-    process.env.JWT_SECRET
-  );
-  const respuesta = await fetch(`${baseURL}/ofertas`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({}),
-  });
-  assert.equal(respuesta.status, 403);
-  const listado = await fetch(`${baseURL}/ofertas`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  assert.equal(listado.status, 403);
+const rolesDeRuta = (ruta, metodo) => {
+  const capa = apiRouter.stack.find((elemento) => elemento.route?.path === ruta && elemento.route.methods[metodo]);
+  return capa?.route.stack.find((middleware) => middleware.handle.rolesPermitidos)?.handle.rolesPermitidos;
+};
+
+test('Jefatura gestiona ofertas y el Analista solo las consulta', () => {
+  assert.deepEqual(rolesDeRuta('/ofertas', 'get'), ['Jefatura', 'Analista']);
+  assert.deepEqual(rolesDeRuta('/ofertas', 'post'), ['Jefatura']);
 });
 
-test('niega la descarga de CV a Jefatura sin consultar la base de datos', async () => {
-  const token = jwt.sign(
-    { sub: 6, nombre: 'Marta Díaz', correo: 'marta@aquachile.cl', rol: 'Jefatura' },
-    process.env.JWT_SECRET
-  );
-  const respuesta = await fetch(`${baseURL}/solicitudes/1/cv`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  assert.equal(respuesta.status, 403);
+test('Jefatura y Analista pueden descargar CV; Evaluador requiere su solicitud asignada', () => {
+  assert.deepEqual(rolesDeRuta('/solicitudes/:id/cv', 'get'), ['Jefatura', 'Analista', 'Evaluador']);
+});
+
+test('solo Jefatura gestiona registros y solo Evaluador inicia o registra evaluaciones', () => {
+  assert.deepEqual(rolesDeRuta('/candidatos', 'get'), ['Jefatura', 'Analista', 'Evaluador']);
+  assert.deepEqual(rolesDeRuta('/candidatos', 'post'), ['Jefatura']);
+  assert.deepEqual(rolesDeRuta('/solicitudes', 'post'), ['Jefatura']);
+  assert.deepEqual(rolesDeRuta('/solicitudes/:id/iniciar', 'patch'), ['Evaluador']);
+  assert.deepEqual(rolesDeRuta('/solicitudes/:id/evaluar', 'patch'), ['Evaluador']);
+  assert.deepEqual(rolesDeRuta('/usuarios', 'get'), ['Administrador']);
+  assert.deepEqual(rolesDeRuta('/usuarios/:id', 'delete'), ['Administrador']);
+  assert.deepEqual(rolesDeRuta('/estadisticas', 'get'), ['Jefatura', 'Analista', 'Evaluador']);
 });
 
 test('mantiene el endpoint de postulación público y valida el formulario', async () => {

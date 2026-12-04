@@ -152,28 +152,29 @@ export const initDB = async () => {
   }
 };
 
-export const sembrarUsuariosIniciales = async () => {
+export const sembrarUsuariosIniciales = async (conexion = pool) => {
   const passwordHash = await bcrypt.hash('AquaChile2026!', 10);
   const usuarios = [
-    { nombre: 'Paula Reyes', correo: 'paula@aquachile.cl', rol: 'Administrador' },
-    { nombre: 'Sofía Lagos', correo: 'sofia@aquachile.cl', rol: 'Analista' },
-    { nombre: 'Juan Pérez', correo: 'juan@aquachile.cl', rol: 'Evaluador' },
-    { nombre: 'Camila Fuentes', correo: 'camila@aquachile.cl', rol: 'Evaluador' },
-    { nombre: 'Rodrigo Vera', correo: 'rodrigo@aquachile.cl', rol: 'Evaluador' },
-    { nombre: 'Marta Díaz', correo: 'marta@aquachile.cl', rol: 'Jefatura' },
+    { id: 1, nombre: 'Paula Reyes', correo: 'paula@aquachile.cl', rol: 'Administrador' },
+    { id: 2, nombre: 'Sofía Lagos', correo: 'sofia@aquachile.cl', rol: 'Analista' },
+    { id: 3, nombre: 'Juan Pérez', correo: 'juan@aquachile.cl', rol: 'Evaluador' },
+    { id: 4, nombre: 'Camila Fuentes', correo: 'camila@aquachile.cl', rol: 'Evaluador' },
+    { id: 5, nombre: 'Rodrigo Vera', correo: 'rodrigo@aquachile.cl', rol: 'Evaluador' },
+    { id: 6, nombre: 'Marta Díaz', correo: 'marta@aquachile.cl', rol: 'Jefatura' },
   ];
 
   for (const u of usuarios) {
-    await pool.query(
-      'INSERT IGNORE INTO usuarios (nombre, correo, passwordHash, rol) VALUES (?, ?, ?, ?)',
-      [u.nombre, u.correo, passwordHash, u.rol]
+    await conexion.query(
+      'INSERT IGNORE INTO usuarios (id, nombre, correo, passwordHash, rol) VALUES (?, ?, ?, ?, ?)',
+      [u.id, u.nombre, u.correo, passwordHash, u.rol]
     );
   }
 };
 
-export const sembrarOfertasIniciales = async () => {
+export const sembrarOfertasIniciales = async (conexion = pool) => {
   const ofertas = [
     {
+      id: 1,
       cargo: 'Operador de Planta',
       categoria: 'Operaciones',
       ubicacion: 'Puerto Montt, Región de Los Lagos',
@@ -188,6 +189,7 @@ export const sembrarOfertasIniciales = async () => {
       publicada: true,
     },
     {
+      id: 2,
       cargo: 'Analista de Calidad',
       categoria: 'Calidad',
       ubicacion: 'Quellón, Chiloé',
@@ -202,6 +204,7 @@ export const sembrarOfertasIniciales = async () => {
       publicada: true,
     },
     {
+      id: 3,
       cargo: 'Analista de Control de Gestión',
       categoria: 'Administración',
       ubicacion: 'Puerto Varas / Santiago',
@@ -218,12 +221,12 @@ export const sembrarOfertasIniciales = async () => {
   ];
 
   for (const o of ofertas) {
-    await pool.query(
+    await conexion.query(
       `INSERT INTO ofertas
-        (cargo, categoria, ubicacion, modalidad, fechaPublicacion, cupos, descripcion, funciones, requisitos, beneficios, sueldo, publicada)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (id, cargo, categoria, ubicacion, modalidad, fechaPublicacion, cupos, descripcion, funciones, requisitos, beneficios, sueldo, publicada)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        o.cargo, o.categoria, o.ubicacion, o.modalidad, o.fechaPublicacion, o.cupos,
+        o.id, o.cargo, o.categoria, o.ubicacion, o.modalidad, o.fechaPublicacion, o.cupos,
         o.descripcion, o.funciones, o.requisitos, o.beneficios, o.sueldo, o.publicada,
       ]
     );
@@ -231,52 +234,71 @@ export const sembrarOfertasIniciales = async () => {
 };
 
 // Función para poblar datos de prueba iniciales
-export const sembrarDatosIniciales = async () => {
+export const sembrarDatosIniciales = async (conexion = pool) => {
   console.log('🌱 Poblando base de datos con registros iniciales...');
 
-  // Limpiar tablas en orden respetando llaves foráneas (sin borrar usuarios para mantener sesiones activas)
-  await pool.query('DELETE FROM postulaciones');
-  await pool.query('DELETE FROM solicitudes');
-  await pool.query('DELETE FROM candidatos');
-  await pool.query('ALTER TABLE postulaciones AUTO_INCREMENT = 1');
-  await pool.query('ALTER TABLE solicitudes AUTO_INCREMENT = 1');
-  await pool.query('ALTER TABLE candidatos AUTO_INCREMENT = 1');
+  // Limpiar tablas en orden respetando llaves foráneas y mantener las cuentas existentes.
+  await conexion.query('DELETE FROM postulaciones');
+  await conexion.query('DELETE FROM solicitudes');
+  await conexion.query('DELETE FROM candidatos');
 
   const candidatos = [
-    { nombre: 'María González', correo: 'mgonzalez@ejemplo.cl', telefono: '+56 9 1234 5678', cargo: 'Operador de Planta', familiaCargo: 'Operaciones' },
-    { nombre: 'Carlos Rojas', correo: 'crojas@ejemplo.cl', telefono: '+56 9 8765 4321', cargo: 'Analista de Calidad', familiaCargo: 'Calidad' },
-    { nombre: 'Andrea Soto', correo: 'asoto@ejemplo.cl', telefono: '+56 9 5555 4444', cargo: 'Jefe de Turno', familiaCargo: 'Operaciones' },
-    { nombre: 'Felipe Morales', correo: 'fmorales@ejemplo.cl', telefono: '+56 9 3333 2222', cargo: 'Técnico Mantenimiento', familiaCargo: 'Mantenimiento' },
+    { id: 1, nombre: 'María González', correo: 'mgonzalez@ejemplo.cl', telefono: '+56 9 1234 5678', cargo: 'Operador de Planta', familiaCargo: 'Operaciones' },
+    { id: 2, nombre: 'Carlos Rojas', correo: 'crojas@ejemplo.cl', telefono: '+56 9 8765 4321', cargo: 'Analista de Calidad', familiaCargo: 'Calidad' },
+    { id: 3, nombre: 'Andrea Soto', correo: 'asoto@ejemplo.cl', telefono: '+56 9 5555 4444', cargo: 'Jefe de Turno', familiaCargo: 'Operaciones' },
+    { id: 4, nombre: 'Felipe Morales', correo: 'fmorales@ejemplo.cl', telefono: '+56 9 3333 2222', cargo: 'Técnico Mantenimiento', familiaCargo: 'Mantenimiento' },
   ];
 
   for (const c of candidatos) {
-    const [res] = await pool.query(
-      'INSERT INTO candidatos (nombre, correo, telefono, cargo, familiaCargo) VALUES (?, ?, ?, ?, ?)',
-      [c.nombre, c.correo, c.telefono, c.cargo, c.familiaCargo]
+    await conexion.query(
+      'INSERT INTO candidatos (id, nombre, correo, telefono, cargo, familiaCargo) VALUES (?, ?, ?, ?, ?, ?)',
+      [c.id, c.nombre, c.correo, c.telefono, c.cargo, c.familiaCargo]
     );
-    const candidatoId = res.insertId;
+    const candidatoId = c.id;
 
     if (c.nombre === 'María González') {
-      await pool.query(
-        'INSERT INTO solicitudes (candidatoId, cargo, familiaCargo, fechaSolicitud, estado, evaluador) VALUES (?, ?, ?, ?, ?, ?)',
-        [candidatoId, c.cargo, c.familiaCargo, '2026-10-20', 'Pendiente', 'Juan Pérez']
+      await conexion.query(
+        'INSERT INTO solicitudes (id, candidatoId, cargo, familiaCargo, fechaSolicitud, estado, evaluador) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [1, candidatoId, c.cargo, c.familiaCargo, '2026-10-20', 'Pendiente', 'Juan Pérez']
       );
     } else if (c.nombre === 'Carlos Rojas') {
-      await pool.query(
-        'INSERT INTO solicitudes (candidatoId, cargo, familiaCargo, fechaSolicitud, estado, evaluador) VALUES (?, ?, ?, ?, ?, ?)',
-        [candidatoId, c.cargo, c.familiaCargo, '2026-10-22', 'Pendiente', 'Juan Pérez']
+      await conexion.query(
+        'INSERT INTO solicitudes (id, candidatoId, cargo, familiaCargo, fechaSolicitud, estado, evaluador) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [2, candidatoId, c.cargo, c.familiaCargo, '2026-10-22', 'Pendiente', 'Juan Pérez']
       );
     } else if (c.nombre === 'Andrea Soto') {
-      await pool.query(
-        'INSERT INTO solicitudes (candidatoId, cargo, familiaCargo, fechaSolicitud, estado, evaluador, fechaEvaluacion, observaciones) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        [candidatoId, c.cargo, c.familiaCargo, '2026-10-18', 'En proceso', 'Juan Pérez', '2026-10-25', 'Entrevista técnica completada. Pendiente informe psicolaboral.']
+      await conexion.query(
+        'INSERT INTO solicitudes (id, candidatoId, cargo, familiaCargo, fechaSolicitud, estado, evaluador, fechaEvaluacion, observaciones) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [3, candidatoId, c.cargo, c.familiaCargo, '2026-10-18', 'En proceso', 'Juan Pérez', '2026-10-25', 'Entrevista técnica completada. Pendiente informe psicolaboral.']
       );
     } else if (c.nombre === 'Felipe Morales') {
-      await pool.query(
-        'INSERT INTO solicitudes (candidatoId, cargo, familiaCargo, fechaSolicitud, estado, evaluador, fechaEvaluacion, observaciones) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        [candidatoId, c.cargo, c.familiaCargo, '2026-10-15', 'Finalizada', 'Juan Pérez', '2026-10-21', 'Aprobado. Perfil compatible con el cargo y competencias requeridas.']
+      await conexion.query(
+        'INSERT INTO solicitudes (id, candidatoId, cargo, familiaCargo, fechaSolicitud, estado, evaluador, fechaEvaluacion, observaciones) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [4, candidatoId, c.cargo, c.familiaCargo, '2026-10-15', 'Finalizada', 'Juan Pérez', '2026-10-21', 'Aprobado. Perfil compatible con el cargo y competencias requeridas.']
       );
     }
+  }
+};
+
+export const restaurarDatosIniciales = async () => {
+  const conexion = await pool.getConnection();
+  try {
+    await conexion.beginTransaction();
+    await conexion.query('DELETE FROM ofertas');
+    await conexion.query('DELETE FROM usuarios');
+    await sembrarUsuariosIniciales(conexion);
+    await sembrarOfertasIniciales(conexion);
+    await sembrarDatosIniciales(conexion);
+    await conexion.commit();
+  } catch (error) {
+    try {
+      await conexion.rollback();
+    } catch (rollbackError) {
+      console.error('Error al revertir el reseteo de datos:', rollbackError);
+    }
+    throw error;
+  } finally {
+    conexion.release();
   }
 };
 

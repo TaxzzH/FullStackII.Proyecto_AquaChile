@@ -53,6 +53,30 @@ export const login = async (req, res) => {
   }
 };
 
+export const listarUsuariosDemo = async (req, res) => {
+  try {
+    const [usuarios] = await getPool().query(
+      `SELECT id, nombre, correo, rol
+       FROM usuarios
+       WHERE activo = TRUE
+         AND correo IN (?, ?, ?, ?, ?, ?)
+       ORDER BY nombre, id`,
+      [
+        'paula@aquachile.cl',
+        'sofia@aquachile.cl',
+        'juan@aquachile.cl',
+        'camila@aquachile.cl',
+        'rodrigo@aquachile.cl',
+        'marta@aquachile.cl',
+      ]
+    );
+    return res.json(usuarios);
+  } catch (error) {
+    console.error('Error al listar usuarios para ingreso de prueba:', error);
+    return res.status(500).json({ error: 'Error al consultar los usuarios de prueba.' });
+  }
+};
+
 export const perfil = async (req, res) => {
   return res.json({ usuario: req.usuario });
 };

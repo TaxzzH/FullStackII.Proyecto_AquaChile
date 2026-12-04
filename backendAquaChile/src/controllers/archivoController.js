@@ -2,7 +2,7 @@ import { basename } from 'node:path';
 import { getPool } from '../config/db.js';
 import { leerCV } from '../services/archivoCV.js';
 
-const puedeAccederATodosLosCV = (rol) => rol === 'Administrador' || rol === 'Analista';
+const puedeAccederATodosLosCV = (rol) => rol === 'Jefatura' || rol === 'Analista';
 
 export const descargarCV = async (req, res) => {
   try {

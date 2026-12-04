@@ -106,8 +106,8 @@ describe('AsistenteIA dentro del detalle de la solicitud', () => {
     expect(await screen.findByText('Asistente de entrevista con IA')).toBeTruthy();
   });
 
-  test('no aparece para Jefatura', async () => {
-    verDetalle({ nombre: 'Marta Díaz', rol: 'Jefatura' });
+  test('no aparece para Administrador', async () => {
+    verDetalle({ nombre: 'Paula Reyes', rol: 'Administrador' });
     expect(await screen.findByText('Solicitud de María González')).toBeTruthy();
     expect(screen.queryByText('Asistente de entrevista con IA')).toBeNull();
   });

@@ -1,17 +1,20 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Alert, Button, Col, Container, Row } from "react-bootstrap";
 import { Link } from "react-router-dom";
 import EstadoCarga from "../components/molecules/EstadoCarga";
 import TarjetaIndicador from "../components/molecules/TarjetaIndicador";
 import { useCarga } from "../hooks/useCarga";
-import { obtenerCandidatos, obtenerEstadisticas, obtenerSolicitudes, resetearDatosBD } from "../services/api";
+import { obtenerEstadisticas, resetearDatosBD } from "../services/api";
 import { agendarCita } from "../services/googleCalendarService";
 import { enviarPostulacion } from "../services/resendService";
-import { descargarJSON, estructurarDatos } from "../utils/exportar";
-import { puede } from "../utils/permisos";
 
 function Dashboard({ usuario }) {
-  const { datos: stats, cargando, error, recargar } = useCarga(obtenerEstadisticas);
+  const esAdministrador = usuario.rol === "Administrador";
+  const cargarEstadisticas = useCallback(
+    () => (esAdministrador ? Promise.resolve(null) : obtenerEstadisticas()),
+    [esAdministrador]
+  );
+  const { datos: stats, cargando, error, recargar } = useCarga(cargarEstadisticas);
   const [aviso, setAviso] = useState(null);
   const [enviandoCorreo, setEnviandoCorreo] = useState(false);
   const [mensaje, setMensaje] = useState("");
@@ -49,20 +52,11 @@ function Dashboard({ usuario }) {
   };
 
   const handleReset = async () => {
-    if (!window.confirm("¿Seguro que quieres reiniciar los datos de prueba? Se perderán los registros creados.")) return;
+    if (!window.confirm("¿Seguro que quieres reiniciar los datos de prueba? Se eliminarán los usuarios, candidatos y ofertas agregados, y se restaurarán los datos base.")) return;
     try {
       await resetearDatosBD();
       setAviso({ tipo: "success", texto: "Datos de prueba restaurados." });
       await recargar();
-    } catch (err) {
-      setAviso({ tipo: "danger", texto: err.message });
-    }
-  };
-
-  const handleExportar = async () => {
-    try {
-      const [candidatos, solicitudes] = await Promise.all([obtenerCandidatos(), obtenerSolicitudes()]);
-      descargarJSON("datos_aquachile.json", estructurarDatos(candidatos, solicitudes));
     } catch (err) {
       setAviso({ tipo: "danger", texto: err.message });
     }
@@ -73,7 +67,9 @@ function Dashboard({ usuario }) {
       <div className="panel-bienvenida mb-4">
         <h1 className="h2">¡Bienvenido(a), {usuario.nombre}!</h1>
         <p className="text-body-secondary mb-0">
-          Panel de control para la gestión y revisión de evaluaciones psicolaborales en AquaChile. Rol: {usuario.rol}.
+          {esAdministrador
+            ? "Administra las cuentas y roles del personal, reinicia los datos de prueba y ejecuta pruebas de integración."
+            : `Panel de control para la gestión y revisión de evaluaciones psicolaborales en AquaChile. Rol: ${usuario.rol}.`}
         </p>
       </div>
 
@@ -81,8 +77,9 @@ function Dashboard({ usuario }) {
         <Alert variant={aviso.tipo} dismissible onClose={() => setAviso(null)}>{aviso.texto}</Alert>
       )}
 
-      <EstadoCarga cargando={cargando} error={error} hayDatos={Boolean(stats)} onReintentar={recargar}>
-        {stats && (
+      {!esAdministrador && (
+        <EstadoCarga cargando={cargando} error={error} hayDatos={Boolean(stats)} onReintentar={recargar}>
+          {stats && (
           <Row xs={1} sm={2} lg={3} xl={5} className="g-4">
             <Col>
               <TarjetaIndicador titulo="Total de Candidatos" valor={stats.candidatos} descripcion="Candidatos registrados" enlace="/candidatos" textoEnlace="Ver Candidatos" />
@@ -100,22 +97,24 @@ function Dashboard({ usuario }) {
               <TarjetaIndicador titulo="Rechazadas" valor={stats.rechazadas} descripcion="Evaluaciones no aprobadas" tono="rechazada" enlace="/solicitudes?estado=Rechazada" textoEnlace="Ver Rechazadas" />
             </Col>
           </Row>
-        )}
-      </EstadoCarga>
+          )}
+        </EstadoCarga>
+      )}
 
       <div className="d-flex flex-wrap gap-2 mt-4">
-        <Button as={Link} to="/rellenarNuevoFormulario" target="_blank" rel="noopener noreferrer" variant="outline-secondary" size="sm">
-          Abrir formulario público
-        </Button>
-        <Button variant="outline-secondary" size="sm" onClick={handleEnviarCorreo} disabled={enviandoCorreo}>
-          {enviandoCorreo ? "Enviando correo..." : "Enviar correo de prueba"}
-        </Button>
-        <Button variant="outline-secondary" size="sm" onClick={handleAgendarCita} disabled={agendando}>
-          {agendando ? "Agendando..." : "Agendar cita de prueba"}
-        </Button>
-        {puede(usuario, "reiniciarDatos") && (
+        {!esAdministrador && (
+          <Button as={Link} to="/rellenarNuevoFormulario" target="_blank" rel="noopener noreferrer" variant="outline-secondary" size="sm">
+            Abrir formulario público
+          </Button>
+        )}
+        {esAdministrador && (
           <>
-            <Button variant="outline-secondary" size="sm" onClick={handleExportar}>Exportar datos (JSON)</Button>
+            <Button variant="outline-secondary" size="sm" onClick={handleEnviarCorreo} disabled={enviandoCorreo}>
+              {enviandoCorreo ? "Enviando correo..." : "Enviar correo de prueba"}
+            </Button>
+            <Button variant="outline-secondary" size="sm" onClick={handleAgendarCita} disabled={agendando}>
+              {agendando ? "Agendando..." : "Agendar cita de prueba"}
+            </Button>
             <Button variant="outline-danger" size="sm" onClick={handleReset}>Resetear datos de prueba</Button>
           </>
         )}

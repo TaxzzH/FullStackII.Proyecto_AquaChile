@@ -65,18 +65,21 @@ test('perfil devuelve el usuario del token', async () => {
 });
 
 // ---------- Middlewares de JWT y roles ----------
-const pasarPor = (middleware, req) => {
+const pasarPor = async (middleware, req) => {
   const res = { status(c) { this.statusCode = c; return this; }, json(b) { this.cuerpo = b; return this; } };
   let siguio = false;
-  middleware(req, res, () => { siguio = true; });
+  await middleware(req, res, () => { siguio = true; });
   return { siguio, res, req };
 };
 
-test('autenticarJWT acepta un token válido y rechaza tokens ausentes, mal formados, ajenos o vencidos', () => {
-  const token = jwt.sign({ sub: 2, nombre: 'Sofía Lagos', correo: 'sofia@aquachile.cl', rol: 'Analista' }, process.env.JWT_SECRET);
-  const valido = pasarPor(autenticarJWT, { headers: { authorization: `Bearer ${token}` } });
+test('autenticarJWT usa el rol actual de la base de datos y rechaza tokens ausentes, ajenos o vencidos', async () => {
+  // El token dice "Evaluador", pero en la base de datos Sofía es Analista: manda la base de datos
+  const token = jwt.sign({ sub: 2, nombre: 'Sofía Lagos', rol: 'Evaluador' }, process.env.JWT_SECRET);
+  bd.preparar([{ ...USUARIOS.analista, activo: 1 }]);
+  const valido = await pasarPor(autenticarJWT, { headers: { authorization: `Bearer ${token}` } });
   assert.equal(valido.siguio, true);
   assert.deepEqual(valido.req.usuario, USUARIOS.analista);
+  assert.deepEqual(bd.consultas[0].params, [2]);
 
   const invalidos = [
     {},
@@ -84,23 +87,40 @@ test('autenticarJWT acepta un token válido y rechaza tokens ausentes, mal forma
     { authorization: 'Bearer' },
     { authorization: `Bearer ${jwt.sign({ sub: 1 }, 'otro-secreto')}` },
     { authorization: `Bearer ${jwt.sign({ sub: 1 }, process.env.JWT_SECRET, { expiresIn: -10 })}` },
+    { authorization: `Bearer ${jwt.sign({ sub: 'abc' }, process.env.JWT_SECRET)}` },
   ];
   for (const headers of invalidos) {
-    const { siguio, res } = pasarPor(autenticarJWT, { headers });
+    const { siguio, res } = await pasarPor(autenticarJWT, { headers });
     assert.equal(siguio, false);
     assert.equal(res.statusCode, 401);
   }
+  assert.equal(bd.consultas.length, 1); // los tokens inválidos no llegan a consultar la base de datos
 });
 
-test('requerirRol deja pasar solo a los roles permitidos', () => {
-  const soloAdmin = requerirRol('Administrador');
-  assert.equal(pasarPor(soloAdmin, { usuario: USUARIOS.admin }).siguio, true);
+test('autenticarJWT corta sesiones de cuentas desactivadas o eliminadas y avisa si MySQL falla', async () => {
+  const token = jwt.sign({ sub: 4 }, process.env.JWT_SECRET);
+  const conToken = { headers: { authorization: `Bearer ${token}` } };
 
-  const jefatura = pasarPor(soloAdmin, { usuario: USUARIOS.jefatura });
+  bd.preparar([{ ...USUARIOS.camila, activo: 0 }]);
+  assert.equal((await pasarPor(autenticarJWT, conToken)).res.statusCode, 401);
+
+  bd.preparar([]);
+  assert.equal((await pasarPor(autenticarJWT, conToken)).res.statusCode, 401);
+
+  bd.preparar(new Error('MySQL caído'));
+  assert.equal((await pasarPor(autenticarJWT, conToken)).res.statusCode, 503);
+});
+
+test('requerirRol deja pasar solo a los roles permitidos', async () => {
+  const soloAdmin = requerirRol('Administrador');
+  assert.equal((await pasarPor(soloAdmin, { usuario: USUARIOS.admin })).siguio, true);
+  assert.deepEqual(soloAdmin.rolesPermitidos, ['Administrador']);
+
+  const jefatura = await pasarPor(soloAdmin, { usuario: USUARIOS.jefatura });
   assert.equal(jefatura.res.statusCode, 403);
   assert.match(jefatura.res.cuerpo.error, /Jefatura/);
 
-  assert.equal(pasarPor(soloAdmin, {}).res.statusCode, 401);
+  assert.equal((await pasarPor(soloAdmin, {})).res.statusCode, 401);
 });
 
 // ---------- Descarga de CV ----------
@@ -121,8 +141,11 @@ test('descarga el CV con nombre seguro y cabeceras de protección', async () => 
   assert.equal(res.headers['content-disposition'], 'attachment; filename="CV .._María.pdf"');
 });
 
-test('el evaluador asignado descarga su CV; otro evaluador y Jefatura no', async () => {
+test('Jefatura y el evaluador asignado descargan el CV; otro evaluador y el Administrador no', async () => {
   const { rutaRelativa } = await guardarCV({ archivo: { originalname: 'cv.pdf', buffer: Buffer.from('%PDF-') }, nombrePostulante: 'Ana' });
+
+  bd.preparar(filaCV(rutaRelativa));
+  assert.equal((await ejecutar(descargarCV, { params: { id: '1' }, usuario: USUARIOS.jefatura })).statusCode, 200);
 
   bd.preparar(filaCV(rutaRelativa));
   assert.equal((await ejecutar(descargarCV, { params: { id: '1' }, usuario: USUARIOS.juan })).statusCode, 200);
@@ -130,27 +153,30 @@ test('el evaluador asignado descarga su CV; otro evaluador y Jefatura no', async
   bd.preparar(filaCV(rutaRelativa));
   assert.equal((await ejecutar(descargarCV, { params: { id: '1' }, usuario: USUARIOS.camila })).statusCode, 403);
 
-  assert.equal((await ejecutar(descargarCV, { params: { id: '1' }, usuario: USUARIOS.jefatura })).statusCode, 403);
-  assert.equal(bd.consultas.length, 2); // a Jefatura se le niega sin consultar la base de datos
+  // El Administrador gestiona usuarios, no procesos de selección: se le niega sin consultar la base de datos
+  assert.equal((await ejecutar(descargarCV, { params: { id: '1' }, usuario: USUARIOS.admin })).statusCode, 403);
+  assert.equal(bd.consultas.length, 3);
 });
 
 test('descarga de CV: 404 sin CV o archivo perdido, 502 si falla el almacenamiento y 500 si falla MySQL', async () => {
+  const descargar = () => ejecutar(descargarCV, { params: { id: '9' }, usuario: USUARIOS.analista });
+
   bd.preparar([]);
-  assert.equal((await ejecutar(descargarCV, { params: { id: '9' }, usuario: USUARIOS.admin })).statusCode, 404);
+  assert.equal((await descargar()).statusCode, 404);
 
   bd.preparar(filaCV(null));
-  assert.equal((await ejecutar(descargarCV, { params: { id: '9' }, usuario: USUARIOS.admin })).statusCode, 404);
+  assert.equal((await descargar()).statusCode, 404);
 
   bd.preparar(filaCV('carpeta-borrada/cv.pdf'));
-  const perdido = await ejecutar(descargarCV, { params: { id: '9' }, usuario: USUARIOS.admin });
+  const perdido = await descargar();
   assert.equal(perdido.statusCode, 404);
   assert.match(perdido.cuerpo.error, /no está disponible/);
 
   bd.preparar(filaCV('../fuera.pdf'));
-  assert.equal((await ejecutar(descargarCV, { params: { id: '9' }, usuario: USUARIOS.admin })).statusCode, 502);
+  assert.equal((await descargar()).statusCode, 502);
 
   bd.preparar(new Error('MySQL caído'));
-  assert.equal((await ejecutar(descargarCV, { params: { id: '9' }, usuario: USUARIOS.admin })).statusCode, 500);
+  assert.equal((await descargar()).statusCode, 500);
 });
 
 // ---------- Asistente de IA ----------

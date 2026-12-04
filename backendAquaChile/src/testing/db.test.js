@@ -2,7 +2,7 @@ import { crearBDFalsa, silenciar } from './apoyo/entorno.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import bcrypt from 'bcryptjs';
-import { getPool, initDB, sembrarDatosIniciales } from '../config/db.js';
+import { getPool, initDB, restaurarDatosIniciales, sembrarDatosIniciales } from '../config/db.js';
 
 const bd = crearBDFalsa();
 
@@ -35,9 +35,9 @@ test('con tablas vacías crea la base, las 5 tablas y siembra usuarios, ofertas 
 
   // Las contraseñas se guardan cifradas con bcrypt, nunca en texto plano
   const usuario = bd.consultas.find(({ sql }) => /INSERT IGNORE INTO usuarios/.test(sql));
-  assert.equal(usuario.params[1], 'paula@aquachile.cl');
-  assert.notEqual(usuario.params[2], 'AquaChile2026!');
-  assert.equal(await bcrypt.compare('AquaChile2026!', usuario.params[2]), true);
+  assert.equal(usuario.params[2], 'paula@aquachile.cl');
+  assert.notEqual(usuario.params[3], 'AquaChile2026!');
+  assert.equal(await bcrypt.compare('AquaChile2026!', usuario.params[3]), true);
 });
 
 test('si las tablas ya tienen datos no vuelve a sembrar', async () => {
@@ -78,6 +78,35 @@ test('sembrarDatosIniciales limpia las tablas y crea solicitudes en distintos es
   await silenciar(sembrarDatosIniciales);
 
   assert.match(bd.consultas[0].sql, /DELETE FROM postulaciones/);
-  const estados = bd.consultas.filter(({ sql }) => /INSERT INTO solicitudes/.test(sql)).map(({ params }) => params[4]);
+  const estados = bd.consultas.filter(({ sql }) => /INSERT INTO solicitudes/.test(sql)).map(({ params }) => params[5]);
   assert.deepEqual(estados, ['Pendiente', 'Pendiente', 'En proceso', 'Finalizada']);
+});
+
+test('restaurarDatosIniciales repone usuarios, ofertas y datos en una sola transacción', async () => {
+  bd.reiniciar();
+  conTablasVacias();
+
+  await silenciar(restaurarDatosIniciales);
+
+  assert.match(bd.consultas[0].sql, /DELETE FROM ofertas/);
+  assert.match(bd.consultas[1].sql, /DELETE FROM usuarios/);
+  assert.equal(contar(/INSERT IGNORE INTO usuarios/), 6);
+  assert.equal(contar(/INSERT INTO ofertas/), 3);
+  assert.deepEqual(bd.eventos, ['beginTransaction', 'commit', 'release']);
+});
+
+test('si restaurar falla revierte todo, aunque el rollback también falle', async () => {
+  bd.reiniciar();
+  bd.preparar(new Error('tabla bloqueada'));
+  await assert.rejects(silenciar(restaurarDatosIniciales), /tabla bloqueada/);
+  assert.deepEqual(bd.eventos, ['beginTransaction', 'rollback', 'release']);
+
+  bd.reiniciar();
+  bd.fallarRollback = true;
+  try {
+    bd.preparar(new Error('tabla bloqueada'));
+    await assert.rejects(silenciar(restaurarDatosIniciales), /tabla bloqueada/);
+  } finally {
+    bd.fallarRollback = false;
+  }
 });

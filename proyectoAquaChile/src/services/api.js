@@ -33,7 +33,13 @@ const pedir = async (ruta, { metodo = 'GET', datos } = {}) => {
 
 export const iniciarSesionApi = (correo, password) =>
   pedir('/auth/login', { metodo: 'POST', datos: { correo, password } });
+export const obtenerUsuariosDemo = () => pedir('/auth/usuarios-demo');
 export const obtenerPerfil = () => pedir('/auth/me');
+
+export const obtenerUsuarios = () => pedir('/usuarios');
+export const crearUsuario = (datos) => pedir('/usuarios', { metodo: 'POST', datos });
+export const actualizarUsuario = (id, datos) => pedir(`/usuarios/${id}`, { metodo: 'PATCH', datos });
+export const eliminarUsuario = (id) => pedir(`/usuarios/${id}`, { metodo: 'DELETE' });
 
 export const enviarPostulacion = (datos) => pedir('/postulaciones', { metodo: 'POST', datos });
 

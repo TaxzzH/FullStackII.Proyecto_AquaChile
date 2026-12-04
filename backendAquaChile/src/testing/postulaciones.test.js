@@ -34,9 +34,16 @@ const formulario = { nombre: 'Valentina Rojas', correo: 'Valentina@Ejemplo.cl', 
 const ofertaPublicada = [{ id: 2, cargo: 'Analista de Calidad', categoria: 'Calidad' }];
 const postular = (body = formulario, file = pdf) => ejecutar(crearPostulacion, { body, file });
 
-test('una postulación nueva crea candidato, solicitud Pendiente y postulación con el CV guardado', async () => {
+// Bloqueo de MySQL (GET_LOCK) para que dos postulaciones simultáneas no elijan al mismo evaluador
+const BLOQUEO = [{ adquirido: 1 }];
+const EVALUADORES = [
+  { id: 3, nombre: 'Juan Pérez', solicitudesAsignadas: 4 },
+  { id: 4, nombre: 'Camila Fuentes', solicitudesAsignadas: 0 },
+];
+
+test('una postulación nueva crea candidato, solicitud Pendiente asignada al evaluador menos cargado y postulación con CV', async () => {
   const antes = await carpetasCV();
-  bd.preparar(ofertaPublicada, [], { insertId: 30 }, [], { insertId: 40 }, { insertId: 50 });
+  bd.preparar(BLOQUEO, ofertaPublicada, [], { insertId: 30 }, [], EVALUADORES, { insertId: 40 }, { insertId: 50 });
 
   const res = await postular();
 
@@ -47,21 +54,39 @@ test('una postulación nueva crea candidato, solicitud Pendiente y postulación 
   );
   assert.deepEqual(bd.eventos, ['beginTransaction', 'commit', 'release']);
 
-  const [, , candidato, , solicitud, postulacion] = bd.consultas;
+  const [bloqueo, , , candidato, , , solicitud, postulacion, liberacion] = bd.consultas;
+  assert.match(bloqueo.sql, /GET_LOCK/);
   assert.deepEqual(candidato.params, ['Valentina Rojas', 'valentina@ejemplo.cl', '+56 9 1234 5678', 'Analista de Calidad', 'Calidad']);
-  assert.equal(solicitud.params[4], 'Pendiente');
   assert.equal(solicitud.params[3], hoy);
+  assert.equal(solicitud.params[4], 'Pendiente');
+  assert.equal(solicitud.params[5], 'Camila Fuentes');
   assert.match(postulacion.params[3], /^Valentina-Rojas-/);
   assert.equal(postulacion.params[4], 'mi-cv.pdf');
+  assert.match(liberacion.sql, /RELEASE_LOCK/);
   assert.equal(await carpetasCV(), antes + 1);
 });
 
 test('si el candidato ya existe actualiza sus datos en vez de duplicarlo', async () => {
-  bd.preparar(ofertaPublicada, [{ id: 8 }], { affectedRows: 1 }, [], { insertId: 41 }, { insertId: 51 });
+  // Además, si falla liberar el bloqueo la postulación igual queda registrada
+  bd.preparar(BLOQUEO, ofertaPublicada, [{ id: 8 }], { affectedRows: 1 }, [], EVALUADORES, { insertId: 41 }, { insertId: 51 }, new Error('conexión cerrada'));
   const res = await postular();
   assert.equal(res.statusCode, 201);
   assert.equal(res.cuerpo.candidatoId, 8);
-  assert.match(bd.consultas[2].sql, /^UPDATE candidatos/);
+  assert.match(bd.consultas[3].sql, /^UPDATE candidatos/);
+});
+
+test('responde 503 si no logra el bloqueo de asignación o no hay evaluadores activos', async () => {
+  bd.preparar([{ adquirido: 0 }]);
+  const ocupado = await postular();
+  assert.equal(ocupado.statusCode, 503);
+  assert.deepEqual(bd.eventos, ['release']); // ni siquiera abrió la transacción
+
+  bd.reiniciar();
+  bd.preparar(BLOQUEO, ofertaPublicada, [], { insertId: 30 }, [], []);
+  const sinEvaluadores = await postular();
+  assert.equal(sinEvaluadores.statusCode, 503);
+  assert.match(sinEvaluadores.cuerpo.error, /No hay Evaluadores activos/);
+  assert.ok(bd.eventos.includes('rollback'));
 });
 
 test('valida el formulario y el CV antes de tocar la base de datos', async () => {
@@ -83,14 +108,14 @@ test('valida el formulario y el CV antes de tocar la base de datos', async () =>
 });
 
 test('rechaza ofertas despublicadas, datos inválidos de la oferta y postulaciones repetidas', async () => {
-  bd.preparar([]);
+  bd.preparar(BLOQUEO, []);
   assert.equal((await postular()).statusCode, 404);
   assert.deepEqual(bd.eventos, ['beginTransaction', 'rollback', 'release']);
 
-  bd.preparar([{ id: 2, cargo: '', categoria: 'Calidad' }]);
+  bd.preparar(BLOQUEO, [{ id: 2, cargo: '', categoria: 'Calidad' }]);
   assert.equal((await postular()).statusCode, 400);
 
-  bd.preparar(ofertaPublicada, [{ id: 8 }], { affectedRows: 1 }, [{ id: 3 }]);
+  bd.preparar(BLOQUEO, ofertaPublicada, [{ id: 8 }], { affectedRows: 1 }, [{ id: 3 }]);
   const repetida = await postular();
   assert.equal(repetida.statusCode, 409);
   assert.match(repetida.cuerpo.error, /Ya existe una postulación tuya/);
@@ -98,7 +123,7 @@ test('rechaza ofertas despublicadas, datos inválidos de la oferta y postulacion
 
 test('si falla después de guardar el CV revierte la transacción y borra el archivo', async () => {
   const antes = await carpetasCV();
-  bd.preparar(ofertaPublicada, [], { insertId: 30 }, [], { insertId: 40 }, errorMySQL('ER_DUP_ENTRY'));
+  bd.preparar(BLOQUEO, ofertaPublicada, [], { insertId: 30 }, [], EVALUADORES, { insertId: 40 }, errorMySQL('ER_DUP_ENTRY'));
   const duplicada = await postular();
   assert.equal(duplicada.statusCode, 409);
   assert.ok(bd.eventos.includes('rollback'));
@@ -107,7 +132,7 @@ test('si falla después de guardar el CV revierte la transacción y borra el arc
   bd.reiniciar();
   bd.fallarRollback = true;
   try {
-    bd.preparar(ofertaPublicada, [], { insertId: 30 }, [], { insertId: 40 }, falloMySQL());
+    bd.preparar(BLOQUEO, ofertaPublicada, [], { insertId: 30 }, [], EVALUADORES, { insertId: 40 }, falloMySQL());
     assert.equal((await postular()).statusCode, 500);
   } finally {
     bd.fallarRollback = false;
@@ -295,13 +320,15 @@ test('las estadísticas convierten los totales de MySQL a números', async () =>
   assert.equal((await ejecutar(obtenerEstadisticas)).statusCode, 500);
 });
 
-test('resetear datos vuelve a sembrar los registros de prueba', async (t) => {
+test('resetear datos repone usuarios, ofertas y registros de prueba en una transacción', async (t) => {
   t.mock.method(console, 'log', () => {});
   let id = 0;
   bd.porDefecto = () => ({ insertId: ++id, affectedRows: 1 });
   const res = await ejecutar(resetearDatos);
   assert.equal(res.statusCode, 200);
+  assert.ok(bd.consultas.some(({ sql }) => /DELETE FROM usuarios/.test(sql)));
   assert.ok(bd.consultas.some(({ sql }) => /DELETE FROM solicitudes/.test(sql)));
+  assert.ok(bd.eventos.includes('commit'));
 
   bd.reiniciar();
   bd.preparar(falloMySQL());
