@@ -23,3 +23,9 @@ export const puedeDescargarCV = (usuario, solicitud) =>
 
 // El asistente de IA lo usan quienes preparan o hacen la entrevista: mismas reglas que el CV
 export const puedeUsarAsistenteIA = puedeDescargarCV;
+
+// La entrevista agendada la ven quienes pueden ver el CV; la agendan el Analista y el Evaluador asignado.
+// Jefatura solo consulta.
+export const puedeVerEntrevista = puedeDescargarCV;
+export const puedeAgendarEntrevista = (usuario, solicitud) =>
+  usuario?.rol === "Analista" || (usuario?.rol === "Evaluador" && puedeEvaluar(usuario, solicitud));

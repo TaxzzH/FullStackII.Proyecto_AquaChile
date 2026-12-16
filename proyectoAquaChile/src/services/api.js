@@ -70,6 +70,11 @@ export const evaluarSolicitud = (id, datos) => pedir(`/solicitudes/${id}/evaluar
 export const sugerirGuiaEntrevista = (id, antecedentes) =>
   pedir(`/solicitudes/${id}/ia/entrevista`, { metodo: 'POST', datos: { antecedentes } });
 
+// Entrevista en Google Calendar con enlace de Meet: el backend habla con Google, el navegador nunca ve credenciales
+export const obtenerReserva = (id) => pedir(`/solicitudes/${id}/reserva`);
+export const agendarEntrevista = (id, datos) => pedir(`/solicitudes/${id}/reserva`, { metodo: 'POST', datos });
+export const reprogramarEntrevista = (id, datos) => pedir(`/solicitudes/${id}/reserva`, { metodo: 'PATCH', datos });
+
 export const obtenerEstadisticas = () => pedir('/estadisticas');
 export const resetearDatosBD = () => pedir('/reset', { metodo: 'POST' });
 

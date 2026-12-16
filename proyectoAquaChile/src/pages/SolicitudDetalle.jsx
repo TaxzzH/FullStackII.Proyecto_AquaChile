@@ -3,12 +3,13 @@ import { Alert, Button, Card, Col, Modal, Row } from 'react-bootstrap';
 import { Link, useParams } from 'react-router-dom';
 import BadgeEstado from '../components/atoms/BadgeEstado';
 import EstadoCarga from '../components/molecules/EstadoCarga';
+import AgendaEntrevista from '../components/organisms/AgendaEntrevista';
 import AsistenteIA from '../components/organisms/AsistenteIA';
 import FormularioEvaluacion from '../components/organisms/FormularioEvaluacion';
 import PlantillaPagina from '../components/templates/PlantillaPagina';
 import { useCarga } from '../hooks/useCarga';
 import { descargarCV, evaluarSolicitud, iniciarEvaluacion, obtenerSolicitud } from '../services/api';
-import { puedeDescargarCV, puedeEvaluar, puedeUsarAsistenteIA, solicitudesVisibles } from '../utils/permisos';
+import { puedeDescargarCV, puedeEvaluar, puedeUsarAsistenteIA, puedeVerEntrevista, solicitudesVisibles } from '../utils/permisos';
 
 function Dato({ etiqueta, children }) {
   return (
@@ -129,6 +130,9 @@ function SolicitudDetalle({ usuario }) {
               </div>
             </Card.Body>
           </Card>
+        )}
+        {solicitud && puedeVerEntrevista(usuario, solicitud) && (
+          <AgendaEntrevista solicitud={solicitud} usuario={usuario} />
         )}
         {solicitud && puedeUsarAsistenteIA(usuario, solicitud) && (
           <AsistenteIA solicitud={solicitud} usuario={usuario} />

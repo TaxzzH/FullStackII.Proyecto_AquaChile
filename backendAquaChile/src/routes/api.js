@@ -25,6 +25,7 @@ import {
   obtenerSolicitudes,
   resetearDatos,
 } from '../controllers/postulacionController.js';
+import { agendarEntrevista, obtenerReserva, reprogramarEntrevista } from '../controllers/reservaController.js';
 import { autenticarJWT, requerirRol } from '../middlewares/authMiddleware.js';
 import { procesarCV } from '../middlewares/subidaCV.js';
 
@@ -65,6 +66,11 @@ router.post('/solicitudes', autenticarJWT, requerirRol('Jefatura'), crearSolicit
 router.get('/solicitudes/:id', autenticarJWT, requerirRol('Jefatura', 'Analista', 'Evaluador'), obtenerSolicitud);
 router.patch('/solicitudes/:id/iniciar', autenticarJWT, requerirRol('Evaluador'), iniciarEvaluacion);
 router.patch('/solicitudes/:id/evaluar', autenticarJWT, requerirRol('Evaluador'), evaluarSolicitud);
+
+// Entrevista en Google Calendar con enlace de Meet: Jefatura consulta; Analista y el Evaluador asignado agendan
+router.get('/solicitudes/:id/reserva', autenticarJWT, requerirRol('Jefatura', 'Analista', 'Evaluador'), obtenerReserva);
+router.post('/solicitudes/:id/reserva', autenticarJWT, requerirRol('Analista', 'Evaluador'), agendarEntrevista);
+router.patch('/solicitudes/:id/reserva', autenticarJWT, requerirRol('Analista', 'Evaluador'), reprogramarEntrevista);
 
 // Asistente de IA (Gemini): guía de entrevista orientativa, sin datos del postulante
 router.post(

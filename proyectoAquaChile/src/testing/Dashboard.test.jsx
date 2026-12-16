@@ -40,7 +40,7 @@ describe('Dashboard', () => {
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy();
   });
 
-  test('solo el administrador ve las pruebas restantes y el reset; oculta las métricas de negocio', async () => {
+  test('solo el administrador ve el reset; oculta las métricas de negocio', async () => {
     const { unmount } = verDashboard('Jefatura');
     await screen.findByText('Total de Candidatos');
     expect(screen.queryByRole('button', { name: 'Resetear datos de prueba' })).toBeNull();
@@ -50,7 +50,7 @@ describe('Dashboard', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     verDashboard('Administrador');
     expect(screen.queryByText('Total de Candidatos')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Agendar cita de prueba' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Agendar cita de prueba' })).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: 'Resetear datos de prueba' }));
 

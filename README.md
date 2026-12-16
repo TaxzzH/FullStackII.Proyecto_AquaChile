@@ -34,6 +34,7 @@ Si tu MySQL usa otra contraseña o puerto, copia `backendAquaChile/.env.example`
 - Desde el detalle de una oferta se puede postular y adjuntar un CV PDF, DOC o DOCX (máximo 5 MB).
 - El sistema interno requiere iniciar sesión; los permisos se verifican en el frontend y en la API mediante JWT.
 - Los CV se guardan bajo el directorio privado configurado en `UPLOADS_DIR` (por defecto `backendAquaChile/uploads/cvs`) y se descargan desde el detalle de la solicitud solo con autorización.
+- Desde el detalle de la solicitud, el Analista o el Evaluador asignado agendan y reprograman la entrevista en Google Calendar con enlace de Meet; la reserva queda guardada en MySQL. Configuración en [backendAquaChile/README.md](backendAquaChile/README.md#entrevistas-en-google-calendar-con-enlace-de-meet).
 
 Al desplegar el backend, configura `UPLOADS_DIR` en un disco persistente y privado. En entornos de nube con sistema de archivos efímero se debe conectar almacenamiento de objetos persistente antes de recibir postulaciones reales. La conexión MySQL se configura mediante variables `DB_*`; para una base de datos en la nube usa `DB_SSL=true` y `DB_SKIP_CREATE=true` cuando corresponda.
 

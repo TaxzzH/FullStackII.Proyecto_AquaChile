@@ -67,6 +67,22 @@ La eliminación de una oferta con postulaciones asociadas se bloquea para proteg
 - Desde el detalle, iniciar una solicitud pendiente para pasarla a **En proceso**.
 - Registrar fecha, estado y observaciones de la evaluación. La API valida los estados y las reglas de fecha y observaciones.
 
+### Agendar la entrevista (Google Calendar y Meet)
+
+En el detalle de una solicitud, la tarjeta **Entrevista psicolaboral (Google Calendar y Meet)** muestra la entrevista agendada o permite crearla.
+
+1. Como Analista o como el Evaluador asignado, pulsar **Agendar entrevista**.
+2. Elegir fecha, hora de inicio (entre 08:00 y 20:00, hora de Chile) y duración (30, 45, 60 o 90 minutos).
+3. Marcar a quién invitar: el candidato, el evaluador asignado y, si corresponde, otros correos de prueba separados por coma (máximo cinco).
+4. Pulsar **Agendar entrevista**. El sistema crea el evento en Google Calendar con enlace de Google Meet y Google envía las invitaciones.
+
+La tarjeta muestra la fecha, el estado de la reserva, cada participante con el correo al que llegó su invitación y los botones **Unirse a Google Meet** y **Ver en Google Calendar**. Para cambiar el horario, pulsar **Reprogramar**: se mantiene el mismo evento y enlace de Meet, Google avisa del cambio a los participantes y la reserva queda como *Reprogramada*.
+
+- Jefatura consulta la entrevista, pero no puede agendarla ni reprogramarla.
+- No se puede agendar en solicitudes Finalizadas o Rechazadas.
+- Las cuentas ficticias (`@aquachile.cl`, `@ejemplo.cl`) reciben la invitación en un alias del correo de prueba del proyecto, por ejemplo `correo.proyecto+juan@gmail.com`.
+- Si Google Calendar no está configurado o rechaza la operación, la pantalla muestra el error y no se guarda ninguna reserva.
+
 ### Asistente de entrevista
 
 En una solicitud autorizada, generar preguntas y criterios orientativos a partir de la información del cargo. Revisar y adaptar las sugerencias antes de utilizarlas. La IA no evalúa ni recomienda contratar o descartar personas.
@@ -83,7 +99,6 @@ Después de registrar una postulación, el sistema envía un resumen al correo d
 
 Para la demostración con el remitente de prueba `onboarding@resend.dev`, `CORREO_PROYECTO` debe ser el correo asociado a la cuenta de Resend. Si Resend rechaza el destinatario, la postulación igual queda registrada; revisar la respuesta de error en el backend. No se requiere verificar dominio para enviar al correo dueño de la cuenta en el modo de prueba.
 
-El dashboard de Administrador conserva una acción de prueba para Google Calendar. Esa cita usa datos fijos y no está vinculada a solicitudes ni persistida; no presentarla como una reserva completa del proceso.
 
 ## 7. Evidencias visuales que debe agregar el equipo
 
@@ -94,16 +109,16 @@ Tomar capturas en una ejecución local con datos ficticios, sin mostrar `.env`, 
 - Correo interno recibido por Resend y carpeta/CV creado en Drive para una postulación ficticia.
 - Vista de candidatos y tabla de solicitudes en más de un estado.
 - Detalle de solicitud, descarga autorizada de CV y guía de IA con revisión humana.
+- Entrevista agendada en la tarjeta de la solicitud, el evento en Google Calendar con enlace de Meet, la invitación recibida y la misma entrevista después de reprogramarla.
 - Vistas por perfil y acciones restringidas.
 - Panel de Administración de usuarios y diálogo previo al reset.
 - Swagger UI y resultado del informe de cobertura.
 
-Las capturas deben corresponder a una ejecución real con datos ficticios. Ocultar correos personales, claves, tokens, direcciones privadas, `.env` y archivos de candidatos. La captura de Drive debe mostrar únicamente la carpeta/archivo de prueba autorizado. La demo de Calendar sigue siendo aislada y no debe presentarse como una reserva integrada.
-
+Las capturas deben corresponder a una ejecución real con datos ficticios. Ocultar correos personales, claves, tokens, direcciones privadas, `.env` y archivos de candidatos. La captura de Drive debe mostrar únicamente la carpeta/archivo de prueba autorizado.
 ## 8. Límites conocidos
 
 - El almacenamiento local requiere un directorio persistente; Google Drive depende de configuración OAuth en el backend. El equipo reportó una prueba real exitosa de guardado, pero falta adjuntar su evidencia a la entrega.
 - Actualmente la carpeta del postulante almacena el CV. El informe psicolaboral y las anotaciones/transcripción no tienen un flujo de carga/consulta de archivos implementado.
-- La reserva de entrevistas no está vinculada a solicitudes ni persistida; Calendar continúa siendo una demo aislada.
+- La agenda de entrevistas depende de credenciales OAuth de Google en el backend; en modo de prueba el refresh token caduca a los 7 días. Reprogramar no cancela la entrevista: no hay opción para cancelarla desde la aplicación.
 - La interfaz presenta solicitudes en tablas y filtros; no incluye tablero Kanban ni métricas de carga/plazos por evaluador.
 - La aplicación debe ejecutarse con servicios de demostración y datos ficticios. Consultar el [informe técnico EFT](Informe_Tecnico_EFT.md) para seguridad, despliegue y brechas.

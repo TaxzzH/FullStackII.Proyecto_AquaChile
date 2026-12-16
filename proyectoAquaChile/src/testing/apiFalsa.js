@@ -53,17 +53,25 @@ let solicitudes = [];
 let ofertas = [];
 let postulaciones = [];
 let usuariosInternos = usuarios.map((usuario) => ({ ...usuario, activo: true }));
+let reservas = {};
 let sinConexion = false;
 let falloAvisoPostulacion = false;
+let falloCalendar = false;
 
 export const reiniciarApiFalsa = () => {
   candidatos = CANDIDATOS.map((c) => ({ ...c }));
   solicitudes = SOLICITUDES.map((s) => ({ ...s }));
   ofertas = OFERTAS.map((o) => ({ ...o }));
   postulaciones = [];
+  reservas = {};
   usuariosInternos = usuarios.map((usuario) => ({ ...usuario, activo: true }));
   sinConexion = false;
   falloAvisoPostulacion = false;
+  falloCalendar = false;
+};
+
+export const simularFalloCalendar = () => {
+  falloCalendar = true;
 };
 
 export const simularSinConexion = () => {
@@ -257,6 +265,57 @@ export const crearSolicitud = (datos) =>
     const id = siguienteId(solicitudes);
     solicitudes.push({ ...datos, id, estado: 'Pendiente', fechaEvaluacion: null });
     return { id };
+  });
+
+// Entrevistas: imita al backend sin llamar a Google Calendar
+const aliasDePrueba = (correo) =>
+  /@(aquachile\.cl|ejemplo\.cl)$/.test(correo) ? `proyecto.demo+${correo.split('@')[0].replace(/[^a-z0-9]/g, '')}@gmail.com` : correo;
+
+const participantesDe = (id, datos) => {
+  const solicitud = conCandidato(solicitudes.find((s) => s.id === Number(id)));
+  const evaluador = usuarios.find((u) => u.nombre === solicitud.evaluador);
+  const lista = [];
+  if (datos.invitarCandidato) lista.push({ rol: 'Candidato', nombre: solicitud.nombreCandidato, correo: solicitud.correo });
+  if (datos.invitarEvaluador) lista.push({ rol: 'Evaluador', nombre: solicitud.evaluador, correo: evaluador.correo });
+  for (const correo of datos.correosAdicionales) lista.push({ rol: 'Invitado', nombre: null, correo });
+  return lista.map((p) => ({ ...p, invitadoComo: aliasDePrueba(p.correo) }));
+};
+
+export const obtenerReserva = (id) => responder(() => ({ reserva: reservas[Number(id)] ?? null }));
+
+export const agendarEntrevista = (id, datos) =>
+  responder(() => {
+    if (falloCalendar) throw new Error('Google Calendar no respondió correctamente: Invalid Credentials');
+    reservas[Number(id)] = {
+      id: 1,
+      solicitudId: Number(id),
+      eventoId: 'evento-prueba',
+      fecha: datos.fecha,
+      hora: datos.hora,
+      duracionMinutos: datos.duracionMinutos,
+      participantes: participantesDe(id, datos),
+      meetUrl: 'https://meet.google.com/abc-defg-hij',
+      calendarUrl: 'https://calendar.google.com/evento-prueba',
+      estado: 'Agendada',
+      reprogramaciones: 0,
+      actualizadoEn: '2026-12-16 18:05',
+    };
+    return { mensaje: 'Entrevista agendada en Google Calendar. Las invitaciones fueron enviadas.', reserva: reservas[Number(id)] };
+  });
+
+export const reprogramarEntrevista = (id, datos) =>
+  responder(() => {
+    const anterior = reservas[Number(id)];
+    reservas[Number(id)] = {
+      ...anterior,
+      fecha: datos.fecha,
+      hora: datos.hora,
+      duracionMinutos: datos.duracionMinutos,
+      participantes: participantesDe(id, datos),
+      estado: 'Reprogramada',
+      reprogramaciones: anterior.reprogramaciones + 1,
+    };
+    return { mensaje: 'Entrevista reprogramada. Google Calendar avisó del cambio a los participantes.', reserva: reservas[Number(id)] };
   });
 
 const actualizar = (id, cambios) => {

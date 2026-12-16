@@ -16,7 +16,7 @@ test('getPool avisa si la base de datos no se ha inicializado', () => {
   assert.throws(getPool, /no ha sido inicializada/);
 });
 
-test('con tablas vacías crea la base, las 5 tablas y siembra usuarios, ofertas y candidatos', async () => {
+test('con tablas vacías crea la base, las 6 tablas y siembra usuarios, ofertas y candidatos', async () => {
   bd.instalarEnMysql();
   conTablasVacias();
 
@@ -24,7 +24,7 @@ test('con tablas vacías crea la base, las 5 tablas y siembra usuarios, ofertas 
 
   assert.match(bd.consultas[0].sql, /CREATE DATABASE IF NOT EXISTS/);
   assert.deepEqual(bd.eventos, ['end']);
-  for (const tabla of ['usuarios', 'ofertas', 'candidatos', 'solicitudes', 'postulaciones']) {
+  for (const tabla of ['usuarios', 'ofertas', 'candidatos', 'solicitudes', 'postulaciones', 'reservas']) {
     assert.equal(contar(new RegExp(`CREATE TABLE IF NOT EXISTS ${tabla}\\b`)), 1, tabla);
   }
   assert.equal(contar(/INSERT IGNORE INTO usuarios/), 6);
@@ -60,7 +60,7 @@ test('si no puede crear la base de datos sigue y se conecta directo', async (t) 
   await silenciar(initDB);
 
   assert.equal(contar(/CREATE DATABASE/), 0);
-  assert.equal(contar(/CREATE TABLE/), 5);
+  assert.equal(contar(/CREATE TABLE/), 6);
 });
 
 test('propaga el error si MySQL falla al crear las tablas', async () => {
