@@ -89,3 +89,47 @@ export const validarEvaluacion = (datos, fechaSolicitud) => {
 
   return errores;
 };
+
+// Separa los correos adicionales escritos con comas, punto y coma o saltos de línea
+export const separarCorreos = (texto) =>
+  String(texto ?? "")
+    .split(/[,;\n]/)
+    .map((correo) => correo.trim())
+    .filter(Boolean);
+
+// Mismas reglas que el backend: fecha y hora futuras, dentro de la jornada (08:00 a 20:00) y al menos un participante
+export const validarEntrevista = (datos, ahora = new Date()) => {
+  const errores = {};
+  const aMinutos = (hora) => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5));
+
+  if (vacio(datos.fecha)) errores.fecha = "Selecciona la fecha de la entrevista.";
+  if (![30, 45, 60, 90].includes(Number(datos.duracionMinutos))) errores.duracionMinutos = "Selecciona la duración.";
+  if (vacio(datos.hora)) {
+    errores.hora = "Selecciona la hora de inicio.";
+  } else {
+    const inicio = aMinutos(datos.hora);
+    if (inicio < 8 * 60 || inicio + Number(datos.duracionMinutos) > 20 * 60) {
+      errores.hora = "La entrevista debe quedar entre las 08:00 y las 20:00.";
+    }
+  }
+  if (!errores.fecha && !errores.hora) {
+    const [anio, mes, dia] = datos.fecha.split("-").map(Number);
+    const [h, m] = datos.hora.split(":").map(Number);
+    if (new Date(anio, mes - 1, dia, h, m) <= ahora) {
+      errores.fecha = "La entrevista debe quedar en una fecha y hora futura.";
+    }
+  }
+
+  const correos = separarCorreos(datos.correosAdicionales);
+  const invalido = correos.find((correo) => !/^\S+@\S+\.\S+$/.test(correo));
+  if (invalido) {
+    errores.correosAdicionales = `El correo "${invalido}" no es válido.`;
+  } else if (correos.length > 5) {
+    errores.correosAdicionales = "Puedes agregar hasta 5 correos adicionales.";
+  }
+
+  if (!datos.invitarCandidato && !datos.invitarEvaluador && correos.length === 0) {
+    errores.participantes = "Selecciona al menos un participante.";
+  }
+  return errores;
+};

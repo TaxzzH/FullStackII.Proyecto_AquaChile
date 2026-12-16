@@ -1,0 +1,72 @@
+Comando: npm run coverage
+Directorio: proyectoAquaChile
+Código de salida: 0
+
+> proyectoaquachile@0.0.0 coverage
+> vitest run --coverage
+
+
+ RUN  v5.0.5 <repo>/proyectoAquaChile
+      Coverage enabled with v8
+
+
+ Test Files  16 passed (16)
+      Tests  82 passed (82)
+   Start at  18:32:25
+   Duration  17.43s (environment 49%, tests 26%, import 13%, setup 10%, worker 2%, transform 1%)
+
+Environment  jsdom was created 16 times · 59.71s total, 49% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+ % Coverage report from v8
+-------------------|---------|----------|---------|---------|-------------------
+File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+-------------------|---------|----------|---------|---------|-------------------
+All files          |   86.64 |    87.58 |   79.62 |    89.9 |                   
+ src               |     100 |       75 |     100 |     100 |                   
+  App.jsx          |     100 |       75 |     100 |     100 | 50                
+ src/components    |     100 |    95.83 |     100 |     100 |                   
+  Navbar.jsx       |     100 |    93.75 |     100 |     100 | 16                
+ ...mponents/atoms |     100 |       50 |     100 |     100 |                   
+  BadgeEstado.jsx  |     100 |       50 |     100 |     100 | 10                
+ ...ents/organisms |   94.33 |    89.23 |   91.17 |   95.85 |                   
+  ...ntrevista.jsx |   97.14 |    94.11 |   88.88 |   97.05 | 75                
+  AsistenteIA.jsx  |     100 |    86.36 |     100 |     100 | 20,140-144        
+  ...licitudes.jsx |      80 |      100 |      75 |      75 | 9                 
+  ...valuacion.jsx |   93.33 |    77.77 |     100 |     100 | 14,30             
+  ...ioIngreso.jsx |   73.91 |     90.9 |   55.55 |      80 | 37-53             
+  ...stulacion.jsx |   93.93 |       80 |     100 |    93.1 | 45,47             
+  ...Solicitud.jsx |      96 |       80 |     100 |     100 | 32-42             
+ src/data          |     100 |    83.33 |     100 |     100 |                   
+  catalogos.js     |     100 |    83.33 |     100 |     100 | 29                
+ src/pages         |   82.19 |    87.13 |    81.9 |   82.94 |                   
+  ...idatoForm.jsx |      85 |    94.73 |      75 |   84.21 | 34-35,58          
+  Candidatos.jsx   |      92 |      100 |   88.88 |   91.66 | 34,55             
+  Dashboard.jsx    |      80 |    93.75 |      75 |   85.71 | 25,41             
+  Login.jsx        |   92.85 |    83.33 |     100 |    92.3 | 22                
+  ...Solicitud.jsx |   83.33 |       75 |      75 |   82.35 | 27-28,46          
+  OfertaForm.jsx   |      90 |    59.09 |     100 |   88.88 | 44,52-53          
+  OfertasAdmin.jsx |   54.05 |    84.37 |      40 |   55.55 | ...,55-56,100-121 
+  ...sPublicas.jsx |   94.11 |     90.9 |   88.88 |   93.75 | 48                
+  ...ormulario.jsx |     100 |    92.85 |     100 |     100 | 47                
+  Resumen.jsx      |   88.57 |    88.46 |   78.57 |   86.66 | 46,66,111-123     
+  ...udDetalle.jsx |      60 |    83.67 |   69.23 |      60 | 44,51-67,142,153  
+  Usuarios.jsx     |   88.05 |    89.18 |   94.11 |   92.18 | 29,45,61,76,87    
+ src/services      |   66.31 |     75.6 |   18.18 |   90.32 |                   
+  api.js           |   66.31 |     75.6 |   18.18 |   90.32 | 35,71,89,93-95    
+ src/templates     |       0 |      100 |     100 |       0 |                   
+  index.js         |       0 |      100 |     100 |       0 | 2-8               
+ src/themes        |      75 |    33.33 |      60 |      90 |                   
+  useTheme.js      |      75 |    33.33 |      60 |      90 | 23                
+ src/utils         |   95.36 |     92.1 |   97.05 |   95.52 |                   
+  exportar.js      |   96.77 |      100 |    92.3 |   96.55 | 81                
+  validaciones.js  |      94 |    90.21 |     100 |   94.25 | 17,32,64,79,83    
+-------------------|---------|----------|---------|---------|-------------------
+
+=============================== Coverage summary ===============================
+Statements   : 86.64% ( 785/906 )
+Branches     : 87.58% ( 536/612 )
+Functions    : 79.62% ( 215/270 )
+Lines        : 89.9% ( 721/802 )
+================================================================================

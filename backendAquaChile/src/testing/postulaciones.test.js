@@ -22,6 +22,7 @@ await bd.inicializar();
 test.beforeEach((t) => {
   bd.reiniciar();
   t.mock.method(console, 'error', () => {});
+  t.mock.method(console, 'info', () => {});
 });
 
 const carpetasCV = async () => (await readdir(process.env.UPLOADS_DIR)).length;
@@ -73,6 +74,36 @@ test('si el candidato ya existe actualiza sus datos en vez de duplicarlo', async
   assert.equal(res.statusCode, 201);
   assert.equal(res.cuerpo.candidatoId, 8);
   assert.match(bd.consultas[3].sql, /^UPDATE candidatos/);
+});
+
+test('envía un registro interno tras confirmar la postulación sin adjuntar el CV', async (t) => {
+  const claveAnterior = process.env.RESEND_API_KEY;
+  const correoAnterior = process.env.CORREO_PROYECTO;
+  process.env.RESEND_API_KEY = 're-prueba';
+  process.env.CORREO_PROYECTO = 'aqua.proyecto@gmail.com';
+  let mensaje;
+  t.mock.method(globalThis, 'fetch', async (url, opciones) => {
+    assert.ok(bd.eventos.includes('commit'), 'el correo se envía después de guardar la postulación');
+    assert.match(url, /api\.resend\.com\/emails$/);
+    mensaje = JSON.parse(opciones.body);
+    return { ok: true, json: async () => ({ id: 'email-postulacion-1' }) };
+  });
+  bd.preparar(BLOQUEO, ofertaPublicada, [], { insertId: 30 }, [], EVALUADORES, { insertId: 40 }, { insertId: 50 });
+
+  try {
+    const respuesta = await postular();
+    assert.equal(respuesta.statusCode, 201);
+    assert.deepEqual(respuesta.cuerpo.notificacion, { enviada: true });
+    assert.deepEqual(mensaje.to, ['aqua.proyecto@gmail.com']);
+    assert.match(mensaje.text, /Valentina Rojas/);
+    assert.match(mensaje.text, /Analista de Calidad/);
+    assert.equal('attachments' in mensaje, false);
+  } finally {
+    if (claveAnterior === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = claveAnterior;
+    if (correoAnterior === undefined) delete process.env.CORREO_PROYECTO;
+    else process.env.CORREO_PROYECTO = correoAnterior;
+  }
 });
 
 test('responde 503 si no logra el bloqueo de asignación o no hay evaluadores activos', async () => {

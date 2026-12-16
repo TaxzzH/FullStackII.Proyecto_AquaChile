@@ -1,0 +1,29 @@
+{
+  "generadoEn": "2026-12-16T21:32:45.841Z",
+  "rama": "feature/calendar-meet",
+  "commit": "04dc3c3",
+  "estadoArbolFuente": "limpio",
+  "frontend": {
+    "archivosDePrueba": 16,
+    "archivosAprobados": 16,
+    "archivosFallidos": 0,
+    "pruebas": 82,
+    "pruebasAprobadas": 82,
+    "pruebasFallidas": 0,
+    "lineas": 89.9,
+    "lineasCubiertas": 721,
+    "lineasTotales": 802,
+    "ramas": 87.58,
+    "funciones": 79.62,
+    "codigoSalida": 0
+  },
+  "backend": {
+    "pruebas": 118,
+    "pruebasAprobadas": 118,
+    "pruebasFallidas": 0,
+    "lineas": 95.27,
+    "ramas": 93.62,
+    "funciones": 90.85,
+    "codigoSalida": 0
+  }
+}

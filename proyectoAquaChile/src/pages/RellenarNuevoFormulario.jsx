@@ -19,6 +19,7 @@ function RellenarNuevoFormulario({ tema }) {
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState(false);
   const [errorEnviar, setErrorEnviar] = useState('');
+  const [errorAvisoInterno, setErrorAvisoInterno] = useState(false);
 
   const handleGuardar = async ({ cv, ...datos }) => {
     const formulario = new FormData();
@@ -28,7 +29,8 @@ function RellenarNuevoFormulario({ tema }) {
     setEnviando(true);
     setErrorEnviar('');
     try {
-      await enviarPostulacion(formulario);
+      const resultado = await enviarPostulacion(formulario);
+      setErrorAvisoInterno(resultado.notificacion?.enviada === false);
       setEnviado(true);
     } catch (err) {
       setErrorEnviar(err.message);
@@ -60,6 +62,11 @@ function RellenarNuevoFormulario({ tema }) {
                     <p className="text-body-secondary">
                       Tu postulación a {oferta.cargo} quedó registrada. El equipo revisará tus antecedentes.
                     </p>
+                    {errorAvisoInterno && (
+                      <Alert variant="warning">
+                        La postulación quedó registrada, pero no se pudo enviar el aviso interno. El equipo deberá revisar los registros del servidor.
+                      </Alert>
+                    )}
                     <Button as={Link} to="/ofertas" variant="outline-secondary">Volver a las ofertas</Button>
                   </div>
                 ) : (

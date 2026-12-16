@@ -128,6 +128,27 @@ Las pruebas (`src/testing/googleDrive.test.js`) simulan las respuestas de Google
 
 ---
 
+## Entrevistas en Google Calendar con enlace de Meet
+
+Desde el detalle de una solicitud, el Analista o el Evaluador asignado eligen fecha, hora, duración y participantes. El backend crea el evento en Google Calendar con un enlace de **Google Meet**, Google envía las invitaciones y la reserva queda guardada en la tabla `reservas` (identificador del evento, fecha, hora, estado, participantes y enlaces). Jefatura solo consulta.
+
+* **Reprogramar** mueve el mismo evento (el enlace de Meet se mantiene), Google avisa del cambio a los participantes y la reserva pasa a estado *Reprogramada*.
+* **Consistencia:** si MySQL falla después de crear el evento, el evento se elimina de Calendar; si falla después de reprogramar, el evento vuelve a su horario anterior.
+* **Destinatarios de prueba:** las cuentas ficticias (`@aquachile.cl`, `@ejemplo.cl`) no son buzones nuestros. Su invitación llega a un alias de `CORREO_PROYECTO`: `juan@aquachile.cl` → `correo.proyecto+juan@gmail.com`. Un correo real de prueba (por ejemplo, el que usa un candidato de prueba al postular) se invita tal cual. La pantalla muestra a qué correo llegó cada invitación.
+* **Reglas:** fecha y hora futuras, entre 08:00 y 20:00 (hora de Chile), duración de 30, 45, 60 o 90 minutos, una reserva por solicitud y no se agenda en solicitudes Finalizadas o Rechazadas.
+* Las credenciales viven solo en el `.env` del backend; el navegador nunca habla con Google.
+
+**Cómo obtener las credenciales:** sigue los pasos de Drive con estos cambios:
+
+1. En Google Cloud Console habilita también **Google Calendar API**.
+2. En OAuth Playground escribe en el paso 1 el permiso `https://www.googleapis.com/auth/calendar.events` (puedes escribir este y el de Drive separados por un espacio para obtener un solo refresh token que sirva para ambos).
+3. Pega el refresh token en `GOOGLE_CALENDAR_REFRESH_TOKEN`. Si usas el mismo cliente OAuth que Drive, deja vacíos `GOOGLE_CALENDAR_CLIENT_ID` y `GOOGLE_CALENDAR_CLIENT_SECRET`.
+4. Completa `CORREO_PROYECTO` y reinicia el servidor.
+
+Las pruebas (`src/testing/googleCalendar.test.js` y `src/testing/reservas.test.js`) simulan a Google y nunca crean eventos reales. El reset de datos de prueba borra las reservas de MySQL, pero no los eventos ya creados en Calendar.
+
+---
+
 ## 3. Resumen de Archivos Clave del Backend
 
 A continuación se explican los componentes fundamentales de la arquitectura:
@@ -144,7 +165,7 @@ A continuación se explican los componentes fundamentales de la arquitectura:
 ### 2. Base de Datos y Persistencia
 * **`src/config/db.js`**: Gestiona la conexión con MySQL mediante un Pool (`mysql2/promise`) y variables de entorno. Incluye:
   * Creación automática de la base de datos local; para una BD administrada se puede configurar `DB_SKIP_CREATE=true` y `DB_SSL=true` cuando corresponda.
-  * Tablas relacionales de usuarios, ofertas, candidatos, solicitudes y postulaciones. Las postulaciones vinculan oferta, candidato, solicitud y metadatos del CV.
+  * Tablas relacionales de usuarios, ofertas, candidatos, solicitudes, postulaciones y reservas. Las postulaciones vinculan oferta, candidato, solicitud y metadatos del CV; las reservas guardan el evento de Google Calendar y el enlace de Meet de cada entrevista.
   * Función `sembrarDatosIniciales()` para poblar la base de datos al arrancar por primera vez o al usar el botón de reinicio.
 * **`src/services/archivoCV.js`** y **`src/middlewares/subidaCV.js`**: Guardan CV en Google Drive (`src/services/googleDrive.js`) o, sin credenciales, en el directorio privado `UPLOADS_DIR`; validan formato/tamaño y resuelven rutas relativas para facilitar cambiar el backend de almacenamiento sin modificar la BD.
 
@@ -182,6 +203,9 @@ A continuación se explican los componentes fundamentales de la arquitectura:
 | **GET** | `/api/solicitudes/:id/cv` | Descarga el CV con autenticación; Admin/Analista pueden acceder y Evaluador solo a solicitudes asignadas. |
 | **PATCH** | `/api/solicitudes/:id/iniciar` | Cambia una solicitud *"Pendiente"* a *"En proceso"*. |
 | **PATCH** | `/api/solicitudes/:id/evaluar` | Guarda la evaluación como *"En proceso"*, *"Finalizada"* o *"Rechazada"*. |
+| **GET** | `/api/solicitudes/:id/reserva` | Consulta la entrevista agendada (Jefatura, Analista y Evaluador asignado). |
+| **POST** | `/api/solicitudes/:id/reserva` | Agenda la entrevista en Google Calendar con enlace de Meet e invitaciones (Analista y Evaluador asignado). |
+| **PATCH** | `/api/solicitudes/:id/reserva` | Reprograma la entrevista y avisa a los participantes. |
 | **GET** | `/api/estadisticas` | Devuelve los contadores en tiempo real para el panel principal. |
 | **POST** | `/api/reset` | Restaura los datos iniciales de prueba en MySQL. |
 | **GET** | `/api/health` | Comprobación de estado del servidor. |
@@ -205,4 +229,5 @@ Las pruebas no necesitan Laragon, Google ni Gemini. `src/testing/apoyo/entorno.j
 | `postulaciones.test.js` | Postulación con CV, candidatos, solicitudes, evaluación, estadísticas y reset |
 | `app.test.js` | Health check, 404, CORS y arranque del servidor |
 | `archivoCV.test.js`, `googleDrive.test.js` | Almacenamiento de CV en disco y en Google Drive |
+| `googleCalendar.test.js`, `reservas.test.js` | Evento con Meet, invitaciones, reprogramación, permisos y consistencia con MySQL |
 | `ia.test.js`, `openapi.test.js`, `rutasOfertas.test.js` | Gemini, documentación Swagger y rutas protegidas |

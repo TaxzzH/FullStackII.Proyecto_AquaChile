@@ -127,6 +127,31 @@ export const initDB = async () => {
       );
     `);
 
+    // Paso 7.1: Crear tabla de reservas de entrevista (evento de Google Calendar con enlace de Meet).
+    // Una reserva por solicitud: reprogramar actualiza la misma fila y el mismo evento.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS reservas (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        solicitudId INT NOT NULL UNIQUE,
+        eventoId VARCHAR(255) NOT NULL,
+        fecha DATE NOT NULL,
+        hora TIME NOT NULL,
+        duracionMinutos INT NOT NULL,
+        participantes TEXT NOT NULL,
+        meetUrl VARCHAR(500) DEFAULT NULL,
+        calendarUrl VARCHAR(500) DEFAULT NULL,
+        estado ENUM('Agendada', 'Reprogramada') NOT NULL DEFAULT 'Agendada',
+        reprogramaciones INT NOT NULL DEFAULT 0,
+        creadoPor INT NULL,
+        actualizadoPor INT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        FOREIGN KEY (solicitudId) REFERENCES solicitudes(id) ON DELETE CASCADE,
+        FOREIGN KEY (creadoPor) REFERENCES usuarios(id) ON DELETE SET NULL,
+        FOREIGN KEY (actualizadoPor) REFERENCES usuarios(id) ON DELETE SET NULL
+      );
+    `);
+
     // Paso 8: Sembrar usuarios internos si la tabla está vacía
     const [usuariosCount] = await pool.query('SELECT COUNT(*) as total FROM usuarios');
     if (usuariosCount[0].total === 0) {

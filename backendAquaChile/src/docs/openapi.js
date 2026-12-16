@@ -55,6 +55,33 @@ const ejemploOferta = {
   publicada: true,
 };
 
+const ejemploReservaEntrada = {
+  fecha: '2026-12-21',
+  hora: '10:30',
+  duracionMinutos: 45,
+  invitarCandidato: true,
+  invitarEvaluador: true,
+  correosAdicionales: [],
+};
+
+const ejemploReserva = {
+  id: 1,
+  solicitudId: 1,
+  eventoId: 'a1b2c3d4e5f6g7h8',
+  fecha: '2026-12-21',
+  hora: '10:30',
+  duracionMinutos: 45,
+  participantes: [
+    { rol: 'Candidato', nombre: 'Valentina Rojas', correo: 'valentina.rojas@ejemplo.com', invitadoComo: 'proyecto.demo+valentinarojas@gmail.com' },
+    { rol: 'Evaluador', nombre: 'Juan Pérez', correo: 'juan@aquachile.cl', invitadoComo: 'proyecto.demo+juan@gmail.com' },
+  ],
+  meetUrl: 'https://meet.google.com/abc-defg-hij',
+  calendarUrl: 'https://www.google.com/calendar/event?eid=YTFiMmMz',
+  estado: 'Agendada',
+  reprogramaciones: 0,
+  actualizadoEn: '2026-12-16 18:05',
+};
+
 const ejemploCandidato = {
   nombre: 'Valentina Rojas',
   correo: 'valentina.rojas@ejemplo.com',
@@ -109,6 +136,7 @@ export const especificacionOpenAPI = {
     { name: 'Postulaciones', description: 'Formulario público con adjunto de CV' },
     { name: 'Candidatos', description: 'Gestión interna de candidatos' },
     { name: 'Solicitudes y evaluaciones', description: 'Flujo de evaluación psicolaboral y descarga de CV' },
+    { name: 'Entrevistas (Calendar y Meet)', description: 'Reserva de la entrevista psicolaboral en Google Calendar con enlace de Google Meet' },
     { name: 'Asistente de IA', description: 'Guía de entrevista orientativa con Google Gemini; requiere revisión humana' },
     { name: 'Dashboard y sistema', description: 'Indicadores, estado del servidor y datos de prueba' },
   ],
@@ -247,6 +275,53 @@ export const especificacionOpenAPI = {
           },
           observaciones: { type: 'string', description: 'Obligatorias al finalizar o rechazar' },
           evaluador: { type: 'string', description: 'Opcional: reasigna el responsable' },
+        },
+      },
+      ReservaEntrada: {
+        type: 'object',
+        required: ['fecha', 'hora', 'duracionMinutos'],
+        properties: {
+          fecha: { type: 'string', format: 'date', description: 'Fecha futura (AAAA-MM-DD)' },
+          hora: { type: 'string', pattern: '^\\d{2}:\\d{2}$', description: 'Hora de inicio en Chile (HH:MM), entre 08:00 y 20:00' },
+          duracionMinutos: { type: 'integer', enum: [30, 45, 60, 90] },
+          invitarCandidato: { type: 'boolean', description: 'Invita al correo del candidato' },
+          invitarEvaluador: { type: 'boolean', description: 'Invita al evaluador asignado' },
+          correosAdicionales: {
+            type: 'array',
+            maxItems: 5,
+            items: { type: 'string', format: 'email' },
+            description: 'Otros participantes de prueba',
+          },
+        },
+      },
+      Participante: {
+        type: 'object',
+        properties: {
+          rol: { type: 'string', enum: ['Candidato', 'Evaluador', 'Invitado'] },
+          nombre: { type: 'string', nullable: true },
+          correo: { type: 'string', description: 'Correo registrado en el sistema' },
+          invitadoComo: {
+            type: 'string',
+            nullable: true,
+            description: 'Correo al que Google envió la invitación. Las cuentas ficticias (@aquachile.cl, @ejemplo.cl) se redirigen a un alias de CORREO_PROYECTO.',
+          },
+        },
+      },
+      Reserva: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer' },
+          solicitudId: { type: 'integer' },
+          eventoId: { type: 'string', description: 'Identificador del evento en Google Calendar' },
+          fecha: { type: 'string', format: 'date' },
+          hora: { type: 'string', example: '10:30' },
+          duracionMinutos: { type: 'integer' },
+          participantes: { type: 'array', items: ref('Participante') },
+          meetUrl: { type: 'string', nullable: true, description: 'Enlace de Google Meet' },
+          calendarUrl: { type: 'string', nullable: true, description: 'Enlace al evento en Google Calendar' },
+          estado: { type: 'string', enum: ['Agendada', 'Reprogramada'] },
+          reprogramaciones: { type: 'integer' },
+          actualizadoEn: { type: 'string', example: '2026-12-16 18:05' },
         },
       },
       Estadisticas: {
@@ -574,9 +649,22 @@ export const especificacionOpenAPI = {
                 candidatoId: { type: 'integer' },
                 solicitudId: { type: 'integer' },
                 postulacionId: { type: 'integer' },
+                notificacion: {
+                  type: 'object',
+                  properties: {
+                    enviada: { type: 'boolean', description: 'Indica si se envió el registro interno por correo.' },
+                  },
+                },
               },
             },
-            { success: true, mensaje: '¡Postulación enviada con éxito!', candidatoId: 2, solicitudId: 3, postulacionId: 5 },
+            {
+              success: true,
+              mensaje: '¡Postulación enviada con éxito!',
+              candidatoId: 2,
+              solicitudId: 3,
+              postulacionId: 5,
+              notificacion: { enviada: true },
+            },
             'Postulación registrada'
           ),
           400: E400('El CV debe ser un archivo PDF, DOC o DOCX.'),
@@ -764,6 +852,83 @@ export const especificacionOpenAPI = {
           403: E403('Solo el evaluador asignado puede evaluar esta solicitud.'),
           404: E404('Solicitud no encontrada.'),
           500: E500('Error al registrar la evaluación en la base de datos.'),
+        },
+      },
+    },
+
+    // ===== Entrevistas en Google Calendar y Meet =====
+    '/api/solicitudes/{id}/reserva': {
+      get: {
+        tags: ['Entrevistas (Calendar y Meet)'],
+        summary: 'Consultar la entrevista agendada de una solicitud',
+        description: 'Roles: Jefatura, Analista y el Evaluador asignado. Retorna `{ "reserva": null }` si aún no hay entrevista.',
+        security: conJWT,
+        parameters: [paramId('ID de la solicitud')],
+        responses: {
+          200: json(
+            { type: 'object', properties: { reserva: { ...ref('Reserva'), nullable: true } } },
+            { reserva: ejemploReserva }
+          ),
+          401: E401,
+          403: E403('Solo puedes consultar solicitudes asignadas a ti.'),
+          404: E404('Solicitud no encontrada.'),
+          500: E500('Error al consultar la entrevista agendada.'),
+        },
+      },
+      post: {
+        tags: ['Entrevistas (Calendar y Meet)'],
+        summary: 'Agendar la entrevista en Google Calendar con enlace de Meet',
+        description: [
+          'Roles: Analista y el Evaluador asignado (Jefatura solo consulta).',
+          'Crea el evento con enlace de Google Meet, envía las invitaciones y guarda la reserva en MySQL.',
+          'Si MySQL falla después de crear el evento, el evento se elimina para no dejarlo huérfano.',
+        ].join(' '),
+        security: conJWT,
+        parameters: [paramId('ID de la solicitud')],
+        requestBody: cuerpo(ref('ReservaEntrada'), ejemploReservaEntrada),
+        responses: {
+          201: json(
+            { type: 'object', properties: { mensaje: { type: 'string' }, reserva: ref('Reserva') } },
+            { mensaje: 'Entrevista agendada en Google Calendar. Las invitaciones fueron enviadas.', reserva: ejemploReserva },
+            'Entrevista agendada'
+          ),
+          400: E400('La entrevista debe agendarse en una fecha y hora futura.'),
+          401: E401,
+          403: E403('Solo el evaluador asignado puede agendar la entrevista de esta solicitud.'),
+          404: E404('Solicitud no encontrada.'),
+          409: E409('Esta solicitud ya tiene una entrevista agendada. Usa la opción de reprogramar.'),
+          500: E500('Error al guardar la entrevista agendada.'),
+          502: error('Google Calendar rechazó la operación', 'Google Calendar no respondió correctamente: Google Calendar no pudo crear el evento (401): Invalid Credentials'),
+          503: error('Google Calendar no está configurado', 'Google Calendar no está configurado en el servidor. Revisa las variables GOOGLE_CALENDAR_* del .env.'),
+        },
+      },
+      patch: {
+        tags: ['Entrevistas (Calendar y Meet)'],
+        summary: 'Reprogramar la entrevista',
+        description: [
+          'Roles: Analista y el Evaluador asignado.',
+          'Mueve el mismo evento de Google Calendar (el enlace de Meet se mantiene), avisa a los participantes',
+          'y actualiza la reserva con estado Reprogramada. Si MySQL falla, el evento vuelve a su horario anterior.',
+        ].join(' '),
+        security: conJWT,
+        parameters: [paramId('ID de la solicitud')],
+        requestBody: cuerpo(ref('ReservaEntrada'), { ...ejemploReservaEntrada, fecha: '2026-12-22', hora: '15:00' }),
+        responses: {
+          200: json(
+            { type: 'object', properties: { mensaje: { type: 'string' }, reserva: ref('Reserva') } },
+            {
+              mensaje: 'Entrevista reprogramada. Google Calendar avisó del cambio a los participantes.',
+              reserva: { ...ejemploReserva, fecha: '2026-12-22', hora: '15:00', estado: 'Reprogramada', reprogramaciones: 1 },
+            }
+          ),
+          400: E400('La entrevista debe quedar entre las 08:00 y las 20:00.'),
+          401: E401,
+          403: E403('Solo el evaluador asignado puede agendar la entrevista de esta solicitud.'),
+          404: E404('Esta solicitud no tiene una entrevista agendada para reprogramar.'),
+          409: E409('La solicitud está finalizada: ya no se pueden agendar entrevistas.'),
+          500: E500('Error al reprogramar la entrevista.'),
+          502: error('Google Calendar rechazó la operación', 'Google Calendar no respondió correctamente: Google Calendar no pudo reprogramar el evento (404): Not Found'),
+          503: error('Google Calendar no está configurado', 'Google Calendar no está configurado en el servidor. Revisa las variables GOOGLE_CALENDAR_* del .env.'),
         },
       },
     },
