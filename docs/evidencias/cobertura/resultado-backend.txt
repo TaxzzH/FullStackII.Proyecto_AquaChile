@@ -1,0 +1,142 @@
+Comando: npm run coverage
+Directorio: backendAquaChile
+Código de salida: 0
+
+✔ importar la app no levanta el servidor ni conecta a MySQL (11.7881ms)
+✔ health check responde ok (113.0935ms)
+✔ las rutas inexistentes responden 404 en JSON (13.6732ms)
+✔ CORS permite el frontend y la cabecera Authorization (11.4318ms)
+✔ startServer inicializa MySQL y luego escucha en el puerto (3.5465ms)
+✔ si MySQL no responde, startServer termina el proceso con código 1 (3.1273ms)
+✔ guarda y elimina el CV en una carpeta privada con nombre único (45.5959ms)
+✔ rechaza rutas de archivo fuera del directorio privado (1.5653ms)
+✔ valida la firma del contenido de los archivos permitidos (4.1027ms)
+✔ valida la firma de DOC y DOCX y rechaza archivos sin contenido (0.5734ms)
+✔ rechaza rutas vacías o que no son texto (0.827ms)
+✔ elige el Evaluador con menos solicitudes asignadas (3.432ms)
+✔ resuelve empates por ID de usuario y devuelve null si no hay Evaluadores (0.4596ms)
+✔ la autenticación usa el rol actual de la base de datos, no el rol del JWT (16.5036ms)
+✔ la autenticación rechaza una cuenta desactivada (2.4068ms)
+✔ login correcto entrega un JWT firmado con el rol y los datos públicos del usuario (20.0816ms)
+✔ login rechaza datos faltantes, usuarios inexistentes, contraseñas erróneas y cuentas desactivadas (6.4882ms)
+✔ perfil devuelve el usuario del token (1.2538ms)
+✔ autenticarJWT usa el rol actual de la base de datos y rechaza tokens ausentes, ajenos o vencidos (7.5337ms)
+✔ autenticarJWT corta sesiones de cuentas desactivadas o eliminadas y avisa si MySQL falla (3.0323ms)
+✔ requerirRol deja pasar solo a los roles permitidos (1.2224ms)
+✔ descarga el CV con nombre seguro y cabeceras de protección (12.7225ms)
+✔ Jefatura y el evaluador asignado descargan el CV; otro evaluador y el Administrador no (12.3533ms)
+✔ descarga de CV: 404 sin CV o archivo perdido, 502 si falla el almacenamiento y 500 si falla MySQL (4.1724ms)
+✔ el asistente devuelve la guía con advertencia y transparencia, sin datos personales (8.6336ms)
+✔ el asistente valida el id, la existencia, el evaluador asignado, las notas y los errores (4.9057ms)
+✔ getPool avisa si la base de datos no se ha inicializado (3.348ms)
+✔ con tablas vacías crea la base, las 5 tablas y siembra usuarios, ofertas y candidatos (312.8095ms)
+✔ si las tablas ya tienen datos no vuelve a sembrar (1.3967ms)
+✔ si no puede crear la base de datos sigue y se conecta directo (3.3057ms)
+✔ propaga el error si MySQL falla al crear las tablas (1.0628ms)
+✔ sembrarDatosIniciales limpia las tablas y crea solicitudes en distintos estados (0.8763ms)
+✔ restaurarDatosIniciales repone usuarios, ofertas y datos en una sola transacción (140.5201ms)
+✔ si restaurar falla revierte todo, aunque el rollback también falle (1.8793ms)
+✔ sin credenciales el CV se guarda en disco local (34.1091ms)
+✔ con credenciales crea la carpeta raíz, la carpeta del postulante y sube el CV (6.0356ms)
+✔ reutiliza la carpeta raíz existente o la indicada en GOOGLE_DRIVE_CARPETA_ID (2.7382ms)
+✔ si la subida falla borra la carpeta creada y avisa el error (8.4878ms)
+✔ descarga y elimina CV guardados en Drive (4.6877ms)
+✔ informa cuando Google rechaza el refresh token (3.628ms)
+✔ elimina correos, RUT y teléfonos de los antecedentes (8.5963ms)
+✔ construye los datos solo con información del cargo (1.0808ms)
+✔ usa el cargo de la solicitud si no hay oferta y rechaza antecedentes muy largos (4.5665ms)
+✔ envía a Gemini la clave, las instrucciones y pide salida JSON (3.2481ms)
+✔ sin GEMINI_API_KEY responde 503 sin llamar a Gemini (2.0696ms)
+✔ traduce los errores de Gemini a mensajes claros (3.8504ms)
+✔ completa campos opcionales que falten en la respuesta (1.2096ms)
+✔ si el modelo principal está saturado, responde el modelo de respaldo (2.3025ms)
+✔ la ruta del asistente exige JWT y permite Jefatura, Analista y Evaluador (594.8405ms)
+✔ no intenta enviar si falta la configuración de Resend (3.1643ms)
+✔ envía el registro al buzón del proyecto sin adjuntar el CV (4.868ms)
+✔ devuelve los errores de Resend y los fallos de conexión (2.0732ms)
+✔ acepta ofertas completas con datos válidos (2.9192ms)
+✔ rechaza fechas inexistentes, modalidades desconocidas y cupos inválidos (0.928ms)
+✔ rechaza campos que exceden el tamaño de las columnas de base de datos (0.4916ms)
+✔ validarOferta revisa campos obligatorios, límites y estado de publicación (4.0856ms)
+✔ el portal público lista solo ofertas publicadas, con búsqueda y filtro por categoría (4.668ms)
+✔ el detalle público valida el id y no muestra ofertas despublicadas (1.4542ms)
+✔ la administración lista todas las ofertas y consulta cualquiera por id (1.931ms)
+✔ crear oferta guarda los datos limpios y quién la creó (6.6486ms)
+✔ actualizar oferta: éxito, sin cambios, inexistente y errores (6.7148ms)
+✔ eliminar oferta usa una transacción y protege las que tienen postulaciones (3.7384ms)
+✔ si eliminar falla revierte la transacción, aunque el rollback también falle (1.7296ms)
+✔ cada endpoint del router está documentado en OpenAPI (3.3527ms)
+✔ la documentación no describe endpoints que no existen (0.8944ms)
+✔ las rutas protegidas con JWT exigen bearerAuth y documentan el error 401 (0.7822ms)
+✔ cada respuesta de error trae un ejemplo con el formato { error } (0.9163ms)
+✔ Swagger UI y el JSON de la especificación quedan publicados (122.4904ms)
+✔ una postulación nueva crea candidato, solicitud Pendiente asignada al evaluador menos cargado y postulación con CV (27.0212ms)
+✔ si el candidato ya existe actualiza sus datos en vez de duplicarlo (4.5933ms)
+✔ envía un registro interno tras confirmar la postulación sin adjuntar el CV (6.0578ms)
+✔ responde 503 si no logra el bloqueo de asignación o no hay evaluadores activos (1.852ms)
+✔ valida el formulario y el CV antes de tocar la base de datos (1.8501ms)
+✔ rechaza ofertas despublicadas, datos inválidos de la oferta y postulaciones repetidas (1.379ms)
+✔ si falla después de guardar el CV revierte la transacción y borra el archivo (22.6277ms)
+✔ si no hay conexión con MySQL responde 500 sin guardar el CV (3.8639ms)
+✔ lista, crea y actualiza candidatos (2.2532ms)
+✔ candidatos: valida datos, avisa correos repetidos y errores de MySQL (1.4615ms)
+✔ el evaluador solo ve sus solicitudes y se puede filtrar por estado (1.8863ms)
+✔ detalle de solicitud: encontrada, inexistente, de otro evaluador y error (1.2188ms)
+✔ crear solicitud: éxito, campos faltantes, fecha futura, candidato inexistente y error (2.2595ms)
+✔ iniciar evaluación pasa de Pendiente a En proceso solo una vez (1.6454ms)
+✔ evaluar solicitud guarda el resultado con observaciones (1.6862ms)
+✔ evaluar solicitud valida estado, fechas, observaciones, permisos y errores (1.1581ms)
+✔ las estadísticas convierten los totales de MySQL a números (1.1989ms)
+✔ resetear datos repone usuarios, ofertas y registros de prueba en una transacción (149.5138ms)
+✔ exige JWT para consultar la administración de ofertas (79.2164ms)
+✔ Jefatura gestiona ofertas y el Analista solo las consulta (2.375ms)
+✔ Jefatura y Analista pueden descargar CV; Evaluador requiere su solicitud asignada (0.3608ms)
+✔ solo Jefatura gestiona registros y solo Evaluador inicia o registra evaluaciones (0.4417ms)
+✔ mantiene el endpoint de postulación público y valida el formulario (54.7002ms)
+✔ acepta un CV permitido y rechaza otros tipos de archivo (65.4572ms)
+✔ la creación de usuario valida datos mínimos y admite todos los roles (2.5447ms)
+✔ la creación de usuario rechaza correo, contraseña y rol inválidos (0.7704ms)
+ℹ tests 94
+ℹ suites 0
+ℹ pass 94
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2137.8477
+ℹ start of coverage report
+ℹ ----------------------------------------------------------------------------------------------
+ℹ file                         | line % | branch % | funcs % | uncovered lines
+ℹ ----------------------------------------------------------------------------------------------
+ℹ src                          |        |          |         | 
+ℹ  app.js                      | 100.00 |    77.78 |  100.00 | 
+ℹ  config                      |        |          |         | 
+ℹ   db.js                      | 100.00 |    96.97 |  100.00 | 
+ℹ  controllers                 |        |          |         | 
+ℹ   archivoController.js       | 100.00 |    91.67 |  100.00 | 
+ℹ   authController.js          |  74.39 |    94.74 |   80.00 | 57-77
+ℹ   iaController.js            | 100.00 |   100.00 |  100.00 | 
+ℹ   ofertaController.js        | 100.00 |    97.40 |  100.00 | 
+ℹ   postulacionController.js   |  98.88 |    95.14 |  100.00 | 238-239 266-267 279-280
+ℹ   usuariosController.js      |  20.74 |    75.00 |   22.22 | 15-16 32-38 42-59 63-135 139-187
+ℹ  docs                        |        |          |         | 
+ℹ   openapi.js                 | 100.00 |    92.31 |  100.00 | 
+ℹ   swagger.js                 | 100.00 |   100.00 |  100.00 | 
+ℹ  middlewares                 |        |          |         | 
+ℹ   authMiddleware.js          | 100.00 |    96.30 |  100.00 | 
+ℹ   subidaCV.js                | 100.00 |    95.45 |  100.00 | 
+ℹ  routes                      |        |          |         | 
+ℹ   api.js                     | 100.00 |   100.00 |  100.00 | 
+ℹ  services                    |        |          |         | 
+ℹ   archivoCV.js               |  96.34 |    88.89 |  100.00 | 58-60
+ℹ   asignacionEvaluador.js     | 100.00 |   100.00 |  100.00 | 
+ℹ   datosParaIA.js             | 100.00 |   100.00 |  100.00 | 
+ℹ   gemini.js                  | 100.00 |    97.50 |   90.00 | 
+ℹ   googleDrive.js             | 100.00 |    89.47 |   73.33 | 
+ℹ   notificacionPostulacion.js |  97.50 |    94.74 |   85.71 | 76-77
+ℹ ----------------------------------------------------------------------------------------------
+ℹ all files                    |  94.35 |    94.53 |   88.80 | 
+ℹ ----------------------------------------------------------------------------------------------
+ℹ end of coverage report
+npm notice run backendaquachile@1.0.0 coverage
+npm notice run node --test --experimental-test-coverage --test-coverage-exclude="src/testing/**" --test-coverage-lines=85 --test-coverage-branches=85 --test-coverage-functions=85

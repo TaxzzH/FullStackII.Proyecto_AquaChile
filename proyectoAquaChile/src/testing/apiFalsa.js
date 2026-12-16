@@ -54,6 +54,7 @@ let ofertas = [];
 let postulaciones = [];
 let usuariosInternos = usuarios.map((usuario) => ({ ...usuario, activo: true }));
 let sinConexion = false;
+let falloAvisoPostulacion = false;
 
 export const reiniciarApiFalsa = () => {
   candidatos = CANDIDATOS.map((c) => ({ ...c }));
@@ -62,6 +63,7 @@ export const reiniciarApiFalsa = () => {
   postulaciones = [];
   usuariosInternos = usuarios.map((usuario) => ({ ...usuario, activo: true }));
   sinConexion = false;
+  falloAvisoPostulacion = false;
 };
 
 export const simularSinConexion = () => {
@@ -70,6 +72,10 @@ export const simularSinConexion = () => {
 
 export const restaurarConexion = () => {
   sinConexion = false;
+};
+
+export const simularFalloAvisoPostulacion = () => {
+  falloAvisoPostulacion = true;
 };
 
 const responder = async (obtener) => {
@@ -152,7 +158,12 @@ export const enviarPostulacion = (datos) =>
       ofertaId,
     });
     postulaciones.push({ id: postulacionId, ofertaId, candidatoId, solicitudId });
-    return { candidatoId, solicitudId, postulacionId };
+    return {
+      candidatoId,
+      solicitudId,
+      postulacionId,
+      notificacion: { enviada: !falloAvisoPostulacion },
+    };
   });
 
 export const obtenerOfertasPublicadas = () => responder(() => ofertas.filter((o) => o.publicada).map((o) => ({ ...o })));

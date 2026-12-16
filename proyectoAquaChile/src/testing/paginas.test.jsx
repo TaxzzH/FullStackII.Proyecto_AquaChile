@@ -16,6 +16,7 @@ import {
   obtenerOfertasPublicadas,
   obtenerSolicitud,
   obtenerSolicitudes,
+  simularFalloAvisoPostulacion,
   simularSinConexion,
 } from './apiFalsa';
 
@@ -207,6 +208,23 @@ describe('RellenarNuevoFormulario', () => {
       cvNombreOriginal: 'CV-Ana.pdf',
       ofertaId: 1,
     });
+  });
+
+  test('informa si se registró la postulación pero falló el aviso interno', async () => {
+    render(
+      <MemoryRouter initialEntries={['/rellenarNuevoFormulario?ofertaId=1']}>
+        <Routes>
+          <Route path="/rellenarNuevoFormulario" element={<RellenarNuevoFormulario tema="light" />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Operador de Planta');
+    simularFalloAvisoPostulacion();
+    await completar('ana@ejemplo.cl');
+
+    expect(await screen.findByText('Recibimos tu postulación')).toBeTruthy();
+    expect(screen.getByText(/La postulación quedó registrada, pero no se pudo enviar el aviso interno/)).toBeTruthy();
   });
 
   test('muestra un error de envío y conserva lo escrito', async () => {

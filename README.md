@@ -39,13 +39,33 @@ Al desplegar el backend, configura `UPLOADS_DIR` en un disco persistente y priva
 
 ## Pruebas
 
-Desde `proyectoAquaChile`:
+Para ejecutar ambas suites, comprobar el mínimo de cobertura por capa y generar un informe reproducible con resumen y logs:
 
-- `npm test`: ejecuta las pruebas unitarias con Vitest.
-- `npm run coverage`: genera además el reporte de cobertura.
+```bash
+node scripts/generar-evidencia-pruebas.js
+```
 
-Desde `backendAquaChile`, `npm test` ejecuta las pruebas de backend con el ejecutor nativo de Node.js.
+El informe más reciente y las salidas completas se guardan en `docs/evidencias/cobertura/`. El frontend falla si la cobertura de líneas baja del 85%; el comando de cobertura del backend comprueba líneas, ramas y funciones.
+
+También se pueden ejecutar las pruebas por separado:
+
+- Desde `proyectoAquaChile`:
+
+  - `npm test`: ejecuta las pruebas unitarias con Vitest.
+  - `npm run coverage`: genera los reportes HTML, JSON y de consola.
+
+- Desde `backendAquaChile`:
+  - `npm test`: ejecuta las pruebas con el ejecutor nativo de Node.js.
+  - `npm run coverage`: ejecuta las pruebas y verifica umbrales de cobertura.
 
 ## Sistema de diseño
 
 Las reglas de color, componentes y estructura están en [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md).
+
+## Documentación de entrega
+
+- [Manual de usuario](docs/Manual_Usuario_AquaChile.md)
+- [Especificación de requisitos](docs/Especificacion_Requisitos.md)
+- [Informe técnico EFT](docs/Informe_Tecnico_EFT.md)
+- [Registro de correcciones](docs/Registro_Correcciones_EFT.md)
+- [Evidencia de pruebas y cobertura](docs/evidencias/cobertura/Informe_Cobertura.md) (se genera al ejecutar el script).

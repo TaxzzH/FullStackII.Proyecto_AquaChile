@@ -4,16 +4,6 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import Dashboard from '../pages/Dashboard';
 import { agendaFake, agendarCita } from '../services/googleCalendarService';
-import { enviarPostulacion } from '../services/resendService';
-import { datosFake } from '../templates';
-
-// Mock del SDK de Resend: las pruebas nunca envían correos reales
-const envioResend = vi.hoisted(() => vi.fn());
-vi.mock('resend', () => ({
-  Resend: class {
-    emails = { send: envioResend };
-  },
-}));
 vi.mock('../services/api', () => import('./apiFalsa'));
 
 const respuestaFetch = (cuerpo, ok = true) =>
@@ -22,26 +12,6 @@ const respuestaFetch = (cuerpo, ok = true) =>
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  envioResend.mockReset();
-});
-
-describe('Resend', () => {
-  test('envía el correo con la plantilla de datos de prueba', async () => {
-    envioResend.mockResolvedValue({ data: { id: 'correo-1' }, error: null });
-
-    const resultado = await enviarPostulacion();
-
-    expect(resultado).toEqual({ data: { id: 'correo-1' } });
-    const correo = envioResend.mock.calls[0][0];
-    expect(correo.subject).toBe('Confirmación de postulación - AquaChile');
-    expect(correo.from).toMatch(/onboarding@resend\.dev/);
-    expect(correo.html).toContain(datosFake.nombre);
-  });
-
-  test('retorna el error que entrega Resend', async () => {
-    envioResend.mockResolvedValue({ data: null, error: { message: 'API key is invalid' } });
-    expect(await enviarPostulacion()).toEqual({ error: { message: 'API key is invalid' } });
-  });
 });
 
 describe('Google Calendar', () => {
@@ -73,19 +43,6 @@ describe('Botones de prueba del Dashboard', () => {
         <Dashboard usuario={{ nombre: 'Paula Reyes', rol: 'Administrador' }} />
       </MemoryRouter>
     );
-
-  test('muestra el resultado del correo de prueba', async () => {
-    envioResend.mockResolvedValueOnce({ data: { id: 'correo-9' }, error: null });
-    envioResend.mockResolvedValueOnce({ data: null, error: { message: 'API key is invalid' } });
-    verDashboard();
-    const boton = screen.getByRole('button', { name: 'Enviar correo de prueba' });
-
-    await userEvent.click(boton);
-    expect(await screen.findByText('Correo enviado con Resend (id correo-9).')).toBeTruthy();
-
-    await userEvent.click(boton);
-    expect(await screen.findByText('No se pudo enviar el correo: API key is invalid')).toBeTruthy();
-  });
 
   test('muestra el resultado de agendar la cita', async () => {
     verDashboard();

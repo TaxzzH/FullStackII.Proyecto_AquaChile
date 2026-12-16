@@ -14,6 +14,9 @@ for (const clave of [
   'GOOGLE_DRIVE_REFRESH_TOKEN',
   'GOOGLE_DRIVE_CARPETA_ID',
   'GEMINI_API_KEY',
+  'RESEND_API_KEY',
+  'CORREO_PROYECTO',
+  'RESEND_FROM',
 ]) {
   process.env[clave] = '';
 }

@@ -574,9 +574,22 @@ export const especificacionOpenAPI = {
                 candidatoId: { type: 'integer' },
                 solicitudId: { type: 'integer' },
                 postulacionId: { type: 'integer' },
+                notificacion: {
+                  type: 'object',
+                  properties: {
+                    enviada: { type: 'boolean', description: 'Indica si se envió el registro interno por correo.' },
+                  },
+                },
               },
             },
-            { success: true, mensaje: '¡Postulación enviada con éxito!', candidatoId: 2, solicitudId: 3, postulacionId: 5 },
+            {
+              success: true,
+              mensaje: '¡Postulación enviada con éxito!',
+              candidatoId: 2,
+              solicitudId: 3,
+              postulacionId: 5,
+              notificacion: { enviada: true },
+            },
             'Postulación registrada'
           ),
           400: E400('El CV debe ser un archivo PDF, DOC o DOCX.'),

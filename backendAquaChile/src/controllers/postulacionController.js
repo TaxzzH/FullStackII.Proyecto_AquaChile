@@ -1,6 +1,7 @@
 import { getPool, restaurarDatosIniciales } from '../config/db.js';
 import { eliminarCV, guardarCV } from '../services/archivoCV.js';
 import { seleccionarEvaluadorMenosCargado } from '../services/asignacionEvaluador.js';
+import { enviarRegistroPostulacion } from '../services/notificacionPostulacion.js';
 import { validarContenidoCV } from '../middlewares/subidaCV.js';
 
 const LOCK_ASIGNACION_EVALUADOR = 'aquachile:asignacion_evaluador_postulacion';
@@ -210,12 +211,45 @@ export const crearPostulacion = async (req, res) => {
     );
     await conexion.commit();
 
+    if (bloqueoAsignacionAdquirido) {
+      try {
+        await conexion.query('SELECT RELEASE_LOCK(?)', [LOCK_ASIGNACION_EVALUADOR]);
+        bloqueoAsignacionAdquirido = false;
+        conexion.release();
+        conexion = null;
+      } catch (error) {
+        console.error('Error al liberar el bloqueo de asignación antes de notificar:', error);
+      }
+    }
+
+    let notificacion;
+    try {
+      notificacion = await enviarRegistroPostulacion({
+        nombre: texto(datosCandidato.nombre),
+        correo: texto(datosCandidato.correo).toLowerCase(),
+        telefono: texto(datosCandidato.telefono),
+        cargo: texto(oferta.cargo),
+        evaluador,
+        fecha: hoyISO(),
+        solicitudId: solicitudRes.insertId,
+        postulacionId: postulacionRes.insertId,
+      });
+    } catch (error) {
+      notificacion = { enviada: false, error: error.message };
+    }
+    if (notificacion.enviada) {
+      console.info(`Registro de postulación enviado por Resend (id ${notificacion.id}).`);
+    } else {
+      console.error('La postulación se registró, pero no se pudo enviar el aviso por Resend:', notificacion.error);
+    }
+
     return res.status(201).json({
       success: true,
       mensaje: '¡Postulación enviada con éxito!',
       candidatoId,
       solicitudId: solicitudRes.insertId,
       postulacionId: postulacionRes.insertId,
+      notificacion: { enviada: notificacion.enviada },
     });
   } catch (error) {
     if (conexion) {
