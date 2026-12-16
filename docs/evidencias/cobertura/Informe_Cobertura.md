@@ -1,21 +1,19 @@
 # Informe de pruebas y cobertura
 
 **Estado:** APROBADO  
-**Fecha de ejecución:** 16 de diciembre de 2026 a las 12:02:03 p. m. CLST (America/Santiago)  
-**Rama:** `feature/cobertura-backend`  
-**Commit HEAD:** `065ce66`  
-**Árbol de archivos fuente/documentación:** modificado (29 archivo(s))  
+**Fecha de ejecución:** 16 de diciembre de 2026, 6:32:45 p. m. CLST (America/Santiago)  
+**Rama:** `feature/calendar-meet`  
+**Commit HEAD:** `04dc3c3`  
+**Árbol de archivos fuente/documentación:** limpio  
 **Umbral requerido:** 85% de líneas en cada capa
-
-> El árbol de archivos fuente/documentación tenía cambios sin commit. El hash muestra el HEAD previo, no identifica por sí solo todos los archivos evaluados. Volver a generar este informe después de guardar los cambios en Git.
 
 
 ## Resultados
 
 | Capa | Pruebas | Líneas | Ramas | Funciones | Estado |
 |---|---:|---:|---:|---:|---|
-| Frontend | 74/74 aprobadas en 16/16 archivos | 88.99% (655/736) | 86.13% | 78.86% | Aprobado |
-| Backend | 94/94 aprobadas | 94.35% | 94.53% | 88.80% | Aprobado |
+| Frontend | 82/82 aprobadas en 16/16 archivos | 89.90% (721/802) | 87.58% | 79.62% | Aprobado |
+| Backend | 118/118 aprobadas | 95.27% | 93.62% | 90.85% | Aprobado |
 
 ## Reproducción
 
